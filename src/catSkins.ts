@@ -14,6 +14,8 @@ export type CatFaceShape = 'round' | 'square' | 'wide' | 'fox' | 'oval';
 export type CatEarShape = 'cat' | 'round' | 'tall' | 'small' | 'wide' | 'folded' | 'floppy' | 'tipped';
 /** 'dog' adds a muzzle/snout, a dog nose and mouth, and drops cat-only cues (whiskers, purring). */
 export type PetSpecies = 'cat' | 'dog';
+/** Dog coat: 'short' (smooth, default) or 'fluffy' (long wavy locks on ears, chest ruff, cheeks, tail). */
+export type PetCoat = 'short' | 'fluffy';
 export type CatPupilShape = 'oval' | 'round' | 'slit' | 'dot' | 'star';
 export type CatNoseShape = 'cat' | 'round' | 'wide' | 'small' | 'none';
 export type CatMouthShape = 'w' | 'smile' | 'flat' | 'open' | 'blep' | 'none';
@@ -47,6 +49,7 @@ export interface CatContourResolved {
   blushScale: number;
   bodyChubbiness: number;
   muzzleScale: number;
+  muzzleLength: number;
 }
 
 export interface CatSkinConfig {
@@ -84,6 +87,8 @@ export interface CatSkinConfig {
 
   /** Dog muzzle / snout fill colour (only used when species is 'dog'). */
   muzzleColor?: string;
+  /** Dog coat length. 'fluffy' adds feathered ears, a chest ruff, cheek fluff and a plume tail. */
+  coat?: PetCoat;
 
   eyeColorTop: string;
   eyeColorBottom?: string;
@@ -137,6 +142,8 @@ export interface CatSkinConfig {
   bodyChubbiness?: number;
   /** Dog muzzle size multiplier (0.70..1.40, default 1.0). */
   muzzleScale?: number;
+  /** Dog snout length (0.70 short & broad .. 1.50 long & slim, default 1.0). */
+  muzzleLength?: number;
 
   spots?: CatSpot[];
 }
@@ -167,6 +174,7 @@ export interface ResolvedSkin {
   tailStripes: boolean;
   tailCurl: boolean;
   muzzleColor: string | null;
+  coat: PetCoat;
   eyeColorTop: string;
   eyeColorBottom: string;
   rightEyeColorTop: string;
@@ -290,6 +298,7 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
     blushScale: numOr(raw?.blushScale, 0.50, 1.60, 1.0),
     bodyChubbiness: numOr(raw?.bodyChubbiness, 0.80, 1.25, 1.0),
     muzzleScale: numOr(raw?.muzzleScale, 0.70, 1.40, 1.0),
+    muzzleLength: numOr(raw?.muzzleLength, 0.70, 1.50, 1.0),
   };
 }
 
@@ -366,6 +375,7 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     tailFluffy: Boolean(raw.tailFluffy),
     tailStripes: Boolean(raw.tailStripes || pattern === 'tabby'),
     tailCurl: Boolean(raw.tailCurl),
+    coat: isDog && String(raw.coat || '').toLowerCase() === 'fluffy' ? 'fluffy' : 'short',
     muzzleColor: isDog
       ? raw.muzzleColor || raw.bellyBibColor || (fur.startsWith('#') ? shadeHex(fur, darkBase ? 0.22 : 0.42) : fur)
       : null,
@@ -420,97 +430,112 @@ export const DEFAULT_PET_ID = 'golden-retriever';
 // KuroCat skins; `species: 'dog'` switches on the muzzle, dog nose/mouth and dog tail behaviour.
 export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
   {
+    // Fluffy light-golden puppy: feathered drop ears, cream chest ruff, white muzzle, plume tail
     id: 'golden-retriever',
     name: 'Golden Retriever',
     emoji: '🐕',
     builtin: true,
     species: 'dog',
-    furColor: '#d9a14a',
-    furSecondaryColor: '#c88a36',
-    outlineColor: '#6e4a22',
-    legLineColor: 'rgba(110, 74, 34, 0.55)',
+    coat: 'fluffy',
+    furColor: '#e3b46e',
+    furSecondaryColor: '#d9a660',
+    outlineColor: '#8a5e2c',
+    legLineColor: 'rgba(138, 94, 44, 0.45)',
     pattern: 'solid',
-    bellyBibColor: '#f4dfb4',
-    muzzleColor: '#f6e3bd',
-    earOuterColor: '#b87a2c',
-    earTipColor: '#a86c24',
-    tailColor: '#d39a45',
-    tailTipColor: '#e8bd72',
+    bellyBibColor: '#f5e2bb',
+    muzzleColor: '#fcf4e4',
+    earOuterColor: '#d9a457',
+    earTipColor: '#c98f45',
+    tailColor: '#e0ad66',
+    tailTipColor: '#f1d39d',
     tailFluffy: true,
-    eyeColorTop: '#3e2210',
-    eyeColorBottom: '#7a4a22',
-    pupilColor: '#140a05',
+    eyeColorTop: '#3a1c0a',
+    eyeColorBottom: '#9a561c',
+    pupilColor: '#120804',
     eyeCatchlight: true,
-    eyeRimColor: 'rgba(60, 34, 14, 0.85)',
+    eyeRimColor: 'rgba(40, 22, 10, 0.92)',
     squintColor: '#4a2c14',
-    noseColor: '#2a1c16',
-    mouthColor: 'rgba(78, 44, 24, 0.9)',
+    noseColor: '#1c1412',
+    mouthColor: 'rgba(70, 36, 22, 0.92)',
     blushColor: '#f2a28c',
-    eyebrowColor: '#9a6326',
-    armColor: '#d9a14a',
-    pawColor: '#e9bc6c',
-    pawOutlineColor: '#6e4a22',
+    eyebrowColor: '#c08a45',
+    armColor: '#e3b46e',
+    pawColor: '#ecc485',
+    pawOutlineColor: '#8a5e2c',
     earShape: 'floppy',
-    earScale: 1.08,
-    eyeScale: 0.9,
-    muzzleScale: 1.1,
-    eyeTilt: -0.18,
-    eyeOffsetY: -0.25,
+    earScale: 1.2,
+    eyeScale: 0.72,
+    eyeAspect: 1.02,
+    eyeSpacing: 1.2,
+    eyeOffsetY: 0.05,
     pupilShape: 'round',
-    pupilScale: 1.1,
-    noseShape: 'round',
-    noseScale: 1.0,
+    pupilScale: 1.25,
+    noseShape: 'wide',
+    noseScale: 1.8,
+    muzzleScale: 1.3,
+    muzzleLength: 0.8,
     mouthShape: 'open',
+    mouthScale: 1.35,
     whiskerLength: 0,
-    eyebrowStyle: 'worried',
-    bodyChubbiness: 1.04,
+    eyebrowStyle: 'soft',
+    headWidth: 1.06,
+    bodyChubbiness: 1.02,
     accentColor: '#ffc65c',
     accentSideColor: '#c88a36',
   },
   {
+    // Indian street dog: short fawn coat, white blaze and socks, dark muzzle mask, folded ears
     id: 'indie',
     name: 'Indie',
     emoji: '🐶',
     builtin: true,
     species: 'dog',
-    furColor: '#c98f55',
-    furSecondaryColor: '#b67b42',
-    outlineColor: '#5e3d22',
-    legLineColor: 'rgba(94, 61, 34, 0.55)',
+    coat: 'short',
+    furColor: '#c9935c',
+    furSecondaryColor: '#bb8550',
+    outlineColor: '#6a4426',
+    legLineColor: 'rgba(106, 68, 38, 0.45)',
     pattern: 'solid',
-    bellyBibColor: '#fbf5ea',
-    muzzleColor: '#a8703f',
-    earOuterColor: '#b57a45',
-    earTipColor: '#8a5a30',
-    earInnerColor: '#ecc6a4',
-    tailColor: '#c48a50',
-    tailTipColor: '#fbf5ea',
+    bellyBibColor: '#fbf7f0',
+    muzzleColor: '#4f3b33',
+    earOuterColor: '#c48a52',
+    earTipColor: '#b27a44',
+    earInnerColor: '#e9a3a3',
+    tailColor: '#c48e58',
+    tailTipColor: '#fbf7f0',
     tailCurl: true,
-    eyeColorTop: '#4a2a10',
-    eyeColorBottom: '#9a6428',
-    pupilColor: '#120a05',
+    eyeColorTop: '#3a1a08',
+    eyeColorBottom: '#a4581e',
+    pupilColor: '#100804',
     eyeCatchlight: true,
-    eyeRimColor: 'rgba(50, 30, 14, 0.88)',
+    eyeRimColor: 'rgba(36, 20, 10, 0.92)',
     squintColor: '#3e2612',
-    noseColor: '#1e1614',
-    mouthColor: 'rgba(60, 34, 20, 0.9)',
+    noseColor: '#1a1414',
+    mouthColor: 'rgba(40, 26, 22, 0.92)',
     blushColor: '#f0a088',
-    eyebrowColor: '#7a4c26',
-    armColor: '#c98f55',
-    pawColor: '#fbf5ea',
-    pawOutlineColor: '#5e3d22',
+    eyebrowColor: '#3a2416',
+    armColor: '#c9935c',
+    pawColor: '#fbf7f0',
+    pawOutlineColor: '#6a4426',
     earShape: 'tipped',
-    earScale: 1.08,
-    eyeScale: 0.98,
-    eyeAspect: 0.9,
-    eyeOffsetY: -0.25,
+    earScale: 1.05,
+    earTilt: 0.36,
+    earSpacing: 1.08,
+    eyeScale: 0.76,
+    eyeAspect: 0.88,
+    eyeSpacing: 1.14,
+    eyeOffsetY: 0.0,
     pupilShape: 'round',
-    pupilScale: 1.12,
+    pupilScale: 1.15,
     noseShape: 'round',
-    mouthShape: 'blep',
+    noseScale: 1.25,
+    muzzleScale: 1.08,
+    muzzleLength: 1.5,
+    mouthShape: 'smile',
     whiskerLength: 0,
-    eyebrowStyle: 'soft',
-    bodyChubbiness: 0.96,
+    eyebrowStyle: 'worried',
+    headWidth: 0.9,
+    bodyChubbiness: 0.84,
     accentColor: '#ff9f43',
     accentSideColor: '#c46a1c',
   },

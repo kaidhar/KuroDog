@@ -88,6 +88,9 @@ pub struct CatSkinConfig {
     // Dog muzzle / snout colour (species "dog" only)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub muzzle_color: Option<String>,
+    // Dog coat: "short" (default) | "fluffy" (feathered ears, chest ruff, cheek fluff, plume tail)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coat: Option<String>,
 
     // Eyes & face
     #[serde(default = "default_eye_top")]
@@ -218,6 +221,9 @@ pub struct CatSkinConfig {
     // Dog muzzle size multiplier (0.70..=1.40, default 1.0)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub muzzle_scale: Option<f64>,
+    // Dog snout length (0.70 short & broad ..= 1.50 long & slim, default 1.0)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub muzzle_length: Option<f64>,
 
     // Unique pet birthmarks / patches
     #[serde(default)]
@@ -267,45 +273,50 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             emoji: s("🐕"),
             builtin: true,
             species: s("dog"),
-            fur_color: "#d9a14a".to_string(),
-            fur_secondary_color: s("#c88a36"),
-            outline_color: s("#6e4a22"),
-            leg_line_color: s("rgba(110, 74, 34, 0.55)"),
+            coat: s("fluffy"),
+            fur_color: "#e3b46e".to_string(),
+            fur_secondary_color: s("#d9a660"),
+            outline_color: s("#8a5e2c"),
+            leg_line_color: s("rgba(138, 94, 44, 0.45)"),
             pattern: s("solid"),
-            belly_bib_color: s("#f4dfb4"),
-            muzzle_color: s("#f6e3bd"),
-            ear_outer_color: s("#b87a2c"),
-            ear_tip_color: s("#a86c24"),
-            tail_color: s("#d39a45"),
-            tail_tip_color: s("#e8bd72"),
+            belly_bib_color: s("#f5e2bb"),
+            muzzle_color: s("#fcf4e4"),
+            ear_outer_color: s("#d9a457"),
+            ear_tip_color: s("#c98f45"),
+            tail_color: s("#e0ad66"),
+            tail_tip_color: s("#f1d39d"),
             tail_fluffy: Some(true),
-            eye_color_top: "#3e2210".to_string(),
-            eye_color_bottom: s("#7a4a22"),
-            pupil_color: s("#140a05"),
+            eye_color_top: "#3a1c0a".to_string(),
+            eye_color_bottom: s("#9a561c"),
+            pupil_color: s("#120804"),
             eye_catchlight: Some(true),
-            eye_rim_color: s("rgba(60, 34, 14, 0.85)"),
+            eye_rim_color: s("rgba(40, 22, 10, 0.92)"),
             squint_color: s("#4a2c14"),
-            nose_color: s("#2a1c16"),
-            mouth_color: s("rgba(78, 44, 24, 0.9)"),
+            nose_color: s("#1c1412"),
+            mouth_color: s("rgba(70, 36, 22, 0.92)"),
             blush_color: s("#f2a28c"),
-            eyebrow_color: s("#9a6326"),
-            arm_color: s("#d9a14a"),
-            paw_color: s("#e9bc6c"),
-            paw_outline_color: s("#6e4a22"),
+            eyebrow_color: s("#c08a45"),
+            arm_color: s("#e3b46e"),
+            paw_color: s("#ecc485"),
+            paw_outline_color: s("#8a5e2c"),
             ear_shape: s("floppy"),
-            ear_scale: Some(1.08),
-            eye_scale: Some(0.9),
-            muzzle_scale: Some(1.1),
-            eye_tilt: Some(-0.18),
-            eye_offset_y: Some(-0.25),
+            ear_scale: Some(1.2),
+            eye_scale: Some(0.72),
+            eye_aspect: Some(1.02),
+            eye_spacing: Some(1.2),
+            eye_offset_y: Some(0.05),
             pupil_shape: s("round"),
-            pupil_scale: Some(1.1),
-            nose_shape: s("round"),
-            nose_scale: Some(1.0),
+            pupil_scale: Some(1.25),
+            nose_shape: s("wide"),
+            nose_scale: Some(1.8),
+            muzzle_scale: Some(1.3),
+            muzzle_length: Some(0.8),
             mouth_shape: s("open"),
+            mouth_scale: Some(1.35),
             whisker_length: Some(0.0),
-            eyebrow_style: s("worried"),
-            body_chubbiness: Some(1.04),
+            eyebrow_style: s("soft"),
+            head_width: Some(1.06),
+            body_chubbiness: Some(1.02),
             accent_color: s("#ffc65c"),
             accent_side_color: s("#c88a36"),
             ..Default::default()
@@ -316,44 +327,52 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             emoji: s("🐶"),
             builtin: true,
             species: s("dog"),
-            fur_color: "#c98f55".to_string(),
-            fur_secondary_color: s("#b67b42"),
-            outline_color: s("#5e3d22"),
-            leg_line_color: s("rgba(94, 61, 34, 0.55)"),
+            coat: s("short"),
+            fur_color: "#c9935c".to_string(),
+            fur_secondary_color: s("#bb8550"),
+            outline_color: s("#6a4426"),
+            leg_line_color: s("rgba(106, 68, 38, 0.45)"),
             pattern: s("solid"),
-            belly_bib_color: s("#fbf5ea"),
-            muzzle_color: s("#a8703f"),
-            ear_outer_color: s("#b57a45"),
-            ear_tip_color: s("#8a5a30"),
-            ear_inner_color: s("#ecc6a4"),
-            tail_color: s("#c48a50"),
-            tail_tip_color: s("#fbf5ea"),
+            belly_bib_color: s("#fbf7f0"),
+            muzzle_color: s("#4f3b33"),
+            ear_outer_color: s("#c48a52"),
+            ear_tip_color: s("#b27a44"),
+            ear_inner_color: s("#e9a3a3"),
+            tail_color: s("#c48e58"),
+            tail_tip_color: s("#fbf7f0"),
             tail_curl: Some(true),
-            eye_color_top: "#4a2a10".to_string(),
-            eye_color_bottom: s("#9a6428"),
-            pupil_color: s("#120a05"),
+            eye_color_top: "#3a1a08".to_string(),
+            eye_color_bottom: s("#a4581e"),
+            pupil_color: s("#100804"),
             eye_catchlight: Some(true),
-            eye_rim_color: s("rgba(50, 30, 14, 0.88)"),
+            eye_rim_color: s("rgba(36, 20, 10, 0.92)"),
             squint_color: s("#3e2612"),
-            nose_color: s("#1e1614"),
-            mouth_color: s("rgba(60, 34, 20, 0.9)"),
+            nose_color: s("#1a1414"),
+            mouth_color: s("rgba(40, 26, 22, 0.92)"),
             blush_color: s("#f0a088"),
-            eyebrow_color: s("#7a4c26"),
-            arm_color: s("#c98f55"),
-            paw_color: s("#fbf5ea"),
-            paw_outline_color: s("#5e3d22"),
+            eyebrow_color: s("#3a2416"),
+            arm_color: s("#c9935c"),
+            paw_color: s("#fbf7f0"),
+            paw_outline_color: s("#6a4426"),
             ear_shape: s("tipped"),
-            ear_scale: Some(1.08),
-            eye_scale: Some(0.98),
-            eye_aspect: Some(0.9),
-            eye_offset_y: Some(-0.25),
+            ear_scale: Some(1.05),
+            ear_tilt: Some(0.36),
+            ear_spacing: Some(1.08),
+            eye_scale: Some(0.76),
+            eye_aspect: Some(0.88),
+            eye_spacing: Some(1.14),
+            eye_offset_y: Some(0.0),
             pupil_shape: s("round"),
-            pupil_scale: Some(1.12),
+            pupil_scale: Some(1.15),
             nose_shape: s("round"),
-            mouth_shape: s("blep"),
+            nose_scale: Some(1.25),
+            muzzle_scale: Some(1.08),
+            muzzle_length: Some(1.5),
+            mouth_shape: s("smile"),
             whisker_length: Some(0.0),
-            eyebrow_style: s("soft"),
-            body_chubbiness: Some(0.96),
+            eyebrow_style: s("worried"),
+            head_width: Some(0.9),
+            body_chubbiness: Some(0.84),
             accent_color: s("#ff9f43"),
             accent_side_color: s("#c46a1c"),
             ..Default::default()
@@ -467,6 +486,14 @@ pub fn normalize_species(raw: &str) -> Option<String> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "cat" | "kitten" | "feline" | "default" => Some("cat".to_string()),
         "dog" | "puppy" | "canine" | "pup" => Some("dog".to_string()),
+        _ => None,
+    }
+}
+
+pub fn normalize_coat(raw: &str) -> Option<String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "short" | "smooth" | "default" | "sleek" => Some("short".to_string()),
+        "fluffy" | "long" | "feathered" | "fluff" => Some("fluffy".to_string()),
         _ => None,
     }
 }
@@ -586,6 +613,15 @@ pub fn sanitize_and_validate_cat(cat: &mut CatSkinConfig) -> Result<(), String> 
             return Err(format!("Invalid species '{}'. Expected one of: cat, dog.", sp_raw));
         }
     }
+    if let Some(coat_raw) = cat.coat.as_deref() {
+        if coat_raw.trim().is_empty() {
+            cat.coat = None;
+        } else if let Some(norm) = normalize_coat(coat_raw) {
+            cat.coat = Some(norm);
+        } else {
+            return Err(format!("Invalid coat '{}'. Expected one of: short, fluffy.", coat_raw));
+        }
+    }
 
     if let Some(pat) = cat.pattern.as_deref() {
         let clean = pat.trim().to_ascii_lowercase();
@@ -694,6 +730,7 @@ pub fn sanitize_and_validate_cat(cat: &mut CatSkinConfig) -> Result<(), String> 
     cat.blush_scale = cat.blush_scale.map(|v| v.clamp(0.50, 1.60));
     cat.body_chubbiness = cat.body_chubbiness.map(|v| v.clamp(0.80, 1.25));
     cat.muzzle_scale = cat.muzzle_scale.map(|v| v.clamp(0.70, 1.40));
+    cat.muzzle_length = cat.muzzle_length.map(|v| v.clamp(0.70, 1.50));
 
     for (idx, spot) in cat.spots.iter_mut().enumerate() {
         spot.color = spot.color.trim().to_string();
@@ -778,7 +815,7 @@ pub fn cat_schema_guide() -> serde_json::Value {
         "species": {
             "values": ["cat", "dog"],
             "guide": "dog = muzzle + dog nose/mouth + dog defaults (floppy ears, round pupils, no whiskers); cat = original cat face",
-            "dogFields": "muzzleColor (snout colour), muzzleScale (0.70..1.40), tailCurl (true curls the tail over the back)"
+            "dogFields": "coat ('short' | 'fluffy': feathered ears, chest ruff, cheek fluff and a plume tail), muzzleColor (snout colour), muzzleScale (0.70..1.40), muzzleLength (0.70 short & broad .. 1.50 long & slim), tailCurl (true curls the tail over the back)"
         },
         "patterns": {
             "solid": "Single coat color (e.g., British Shorthair blue, white Persian, golden chinchilla, black cat, capybara)",
@@ -1012,10 +1049,14 @@ mod tests {
         cat.body_chubbiness = Some(2.0);
         cat.species = Some("Puppy".to_string());
         cat.muzzle_scale = Some(3.0);
+        cat.muzzle_length = Some(0.1);
+        cat.coat = Some("Long".to_string());
         cat.muzzle_color = Some("#f6e3bd".to_string());
         sanitize_and_validate_cat(&mut cat).expect("valid custom cat should pass");
         assert_eq!(cat.species.as_deref(), Some("dog"));
         assert_eq!(cat.muzzle_scale, Some(1.40));
+        assert_eq!(cat.muzzle_length, Some(0.70));
+        assert_eq!(cat.coat.as_deref(), Some("fluffy"));
         assert_eq!(cat.face_shape.as_deref(), Some("square"));
         assert_eq!(cat.ear_shape.as_deref(), Some("floppy"));
         assert_eq!(cat.pupil_shape.as_deref(), Some("slit"));
