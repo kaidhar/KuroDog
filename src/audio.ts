@@ -1495,7 +1495,8 @@ class CatAudio {
       const out = this.getMasterOutput(ctx);
       const t0 = ctx.currentTime + 0.01;
 
-      // Cute rising satisfied kitty trill ("mrrp~!")
+      // Cute rising satisfied kitty trill ("mrrp~!"), cats only
+      if (!this.dogVoice) {
       const voice = ctx.createOscillator();
       const lfo = ctx.createOscillator();
       const lfoGain = ctx.createGain();
@@ -1533,6 +1534,7 @@ class CatAudio {
           // ignore
         }
       };
+      }
 
       // Warm cozy celebratory sparkle triad (C5 -> E5 -> G5)
       const sparkleNotes = [

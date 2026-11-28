@@ -88,7 +88,7 @@ interface Fx3D {
 }
 
 interface IdleAct3D {
-  kind: 'tilt' | 'ear' | 'slowBlink' | 'look' | 'tail' | 'doze' | 'yawn' | 'stretch' | 'groom' | 'knead';
+  kind: 'tilt' | 'ear' | 'slowBlink' | 'look' | 'tail' | 'doze' | 'yawn' | 'stretch' | 'groom' | 'knead' | 'playBow';
   t0: number;
   dur: number;
   side: -1 | 1;
@@ -740,6 +740,7 @@ function createTexturedTreatMaterial(
 }
 
 function buildTreatPouchTexture(flavor: TreatFlavor): THREE.CanvasTexture {
+  // Baked, twisted dog chew stick: warm brown with spiral ridges and toasted specks (no packaging, no label).
   const spec = TREAT_FLAVORS[flavor];
   const W = 512;
   const H = 512;
@@ -747,112 +748,53 @@ function buildTreatPouchTexture(flavor: TreatFlavor): THREE.CanvasTexture {
   c.width = W;
   c.height = H;
   const g = c.getContext('2d')!;
-
-  // Remember: CylinderGeometry rotated Y(PI) then Z(-PI/2) puts:
-  //   u = 0.50 (x = 256) facing straight at camera (+Z),
-  //   u = 0.25 (x = 128) = top heat-seal edge, u = 0.75 (x = 384) = bottom heat-seal edge.
-  //   With CanvasTexture flipY = true: y = H (bottom of canvas) = nozzle end (x=0), y = 0 (top) = tail end (x=1)!
-  // Base warm matte pearl-ivory foil background
-  g.fillStyle = spec.pouchBase;
+  // u runs around the stick (x), v along it (y). Lighter along the top (u = 0.25), darker underneath.
+  const around = g.createLinearGradient(0, 0, W, 0);
+  around.addColorStop(0.0, spec.tubeDark);
+  around.addColorStop(0.25, spec.tubeLight);
+  around.addColorStop(0.5, spec.tubePrimary);
+  around.addColorStop(0.78, spec.tubeDark);
+  around.addColorStop(1.0, spec.tubeDark);
+  g.fillStyle = around;
   g.fillRect(0, 0, W, H);
-
-  // Soft gourmet lower-pouch color band (tail half: y = 0 .. 255) with refined satin gradient
-  const tailGrad = g.createLinearGradient(0, 0, 0, 265);
-  tailGrad.addColorStop(0.0, spec.tubeDark);
-  tailGrad.addColorStop(0.32, spec.tubePrimary);
-  tailGrad.addColorStop(0.92, spec.tubePrimary);
-  tailGrad.addColorStop(1.0, spec.tubeLight);
-  g.fillStyle = tailGrad;
-  g.fillRect(0, 0, W, 252);
-
-  // Subtle pastel flavor tint band near the torn nozzle collar (y = 448..512)
-  const tipGrad = g.createLinearGradient(0, 444, 0, 512);
-  tipGrad.addColorStop(0.0, spec.pouchBase);
-  tipGrad.addColorStop(0.38, spec.tubeLight);
-  tipGrad.addColorStop(1.0, spec.tubePrimary);
-  g.fillStyle = tipGrad;
-  g.fillRect(0, 444, W, 68);
-
-  // Brushed champagne-gold gourmet divider pinstripes
-  g.fillStyle = spec.stripeColor;
-  g.fillRect(0, 250, W, 9);
-  g.fillStyle = 'rgba(255, 250, 236, 0.75)';
-  g.fillRect(0, 259, W, 3);
-  g.fillStyle = spec.stripeColor;
-  g.fillRect(0, 441, W, 6);
-
-  // Delicate matte-satin foil diagonal reflection bands across the pouch
-  const sheen = g.createLinearGradient(0, 0, W, 0);
-  sheen.addColorStop(0.0, 'rgba(255,255,255,0)');
-  sheen.addColorStop(0.36, 'rgba(255,255,255,0.16)');
-  sheen.addColorStop(0.45, 'rgba(255,255,255,0.03)');
-  sheen.addColorStop(0.62, 'rgba(0,0,0,0.06)');
-  sheen.addColorStop(1.0, 'rgba(255,255,255,0)');
-  g.fillStyle = sheen;
-  g.fillRect(0, 0, W, H);
-
-  // Front label graphics centered around u = 0.50 (+Z camera-facing center)
-  // Note: with CylinderGeometry rotated Y(PI) then Z(-PI/2):
-  //   -canvasY (v: 0->1) points along +X (nozzle -> tail = left-to-right),
-  //   +canvasX (u: 0.25->0.75) points along -Y (top edge -> bottom edge = top-to-bottom),
-  //   so rotating by -PI/2 aligns local +X rightwards and local +Y downwards upright!
-  const drawFaceLabel = (cx: number) => {
-    g.save();
-    g.translate(cx, 348);
-    g.rotate(-Math.PI * 0.5);
-
-    // Cute minimal Japanese Churu-style flavor pill on the creamy ivory half
-    g.fillStyle = spec.tubePrimary;
+  // Spiral twist ridges: diagonal bands that wrap around the stick
+  g.save();
+  for (let k = -12; k < 24; k++) {
+    const y0 = k * 44;
     g.beginPath();
-    g.roundRect(-64, -26, 128, 36, 18);
-    g.fill();
-
-    // Subtle crisp ivory typography inside pill
-    g.fillStyle = '#fffaf2';
-    g.font = '800 22px "PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(spec.shortName, 0, -7);
-
-    // Subtle tiny English subtitle below pill
-    g.fillStyle = spec.tubeDark;
-    g.font = '700 13px "Segoe UI", system-ui, sans-serif';
-    g.fillText(spec.labelEn, 0, 24);
-    g.restore();
-
-    // Minimal cute fish emblem on the lower muted-color tail section!
-    g.save();
-    g.translate(cx, 138);
-    g.rotate(-Math.PI * 0.5);
-    g.fillStyle = 'rgba(255, 248, 236, 0.86)';
-    // Simple charming stylized fish silhouette
-    g.beginPath();
-    g.ellipse(-6, 0, 26, 14, 0, 0, Math.PI * 2);
-    g.fill();
-    g.beginPath();
-    g.moveTo(16, 0);
-    g.lineTo(32, -13);
-    g.lineTo(29, 0);
-    g.lineTo(32, 13);
+    g.moveTo(0, y0);
+    g.lineTo(W, y0 + 150);
+    g.lineTo(W, y0 + 168);
+    g.lineTo(0, y0 + 18);
     g.closePath();
-    g.fill();
-    // Tiny eye dot
     g.fillStyle = spec.tubeDark;
-    g.beginPath();
-    g.arc(-18, -3, 2.8, 0, Math.PI * 2);
+    g.globalAlpha = 0.28;
     g.fill();
-    g.restore();
-  };
-  drawFaceLabel(W * 0.5);
-
-  // Subtle pinched flat laminated heat-seal side edges at u = 0.25 (top) and u = 0.75 (bottom)
-  for (const sx of [W * 0.25, W * 0.75]) {
-    g.fillStyle = 'rgba(232, 227, 218, 0.72)';
-    g.fillRect(sx - 10, 0, 20, H);
-    g.fillStyle = 'rgba(130, 122, 114, 0.22)';
-    g.fillRect(sx - 11, 0, 2, H);
-    g.fillRect(sx + 9, 0, 2, H);
+    g.beginPath();
+    g.moveTo(0, y0 + 20);
+    g.lineTo(W, y0 + 170);
+    g.lineTo(W, y0 + 176);
+    g.lineTo(0, y0 + 26);
+    g.closePath();
+    g.fillStyle = spec.tubeLight;
+    g.globalAlpha = 0.32;
+    g.fill();
   }
+  g.restore();
+  // Toasted specks
+  let seed = flavor.charCodeAt(0) * 101 + 7;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 260; i++) {
+    g.fillStyle = i % 4 === 0 ? spec.tubeLight : spec.tubeDark;
+    g.globalAlpha = 0.18 + rand() * 0.22;
+    g.beginPath();
+    g.ellipse(rand() * W, rand() * H, 1.5 + rand() * 3.5, 1 + rand() * 2, rand() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalAlpha = 1;
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1301,6 +1243,9 @@ export class KuroCatEngine3D {
   private tiltLastAt = -100;
   private tiltEnv = 0;
   private wasCuriousDog = false;
+  // Play bow (dog's "let's play": chest down, rear up, tail wagging, eyes open) and the whole-body shake-off.
+  private playBowAmt = 0;
+  private shakeStart = -100;
   private joy = 0;
   private pantAmt = 0;
   private pantPhase = 0;
@@ -4305,6 +4250,7 @@ export class KuroCatEngine3D {
       this.scruffDemoUntil = -100;
       this.scruffDragVelX = 0;
       this.resetScruffShakeDetector();
+      if (wasActive && this.isDog && !this.privacyMode) this.shakeStart = this.elapsed + 0.15;
       if (wasActive && this.scruffAmt > 0.22) {
         this.onScruffLand();
       }
@@ -4516,7 +4462,13 @@ export class KuroCatEngine3D {
       0.22,
       0.44,
     );
-    if (this.tailPokeTimes.length >= 3) {
+    if (this.tailPokeTimes.length >= 3 && this.isDog) {
+      this.tailPokeTimes = [];
+      this.idleAct = { kind: 'playBow', t0: this.elapsed, dur: 2.2, side: 1 };
+      this.greetUntil = this.elapsed + 2.2;
+      this.nextIdleAct = this.elapsed + 4.4;
+      catAudio.playTailFlick(false);
+    } else if (this.tailPokeTimes.length >= 3) {
       this.tailPokeTimes = [];
       this.tailYowlStartAt = this.elapsed;
       this.sPitch.kick(-0.65);
@@ -5241,17 +5193,23 @@ export class KuroCatEngine3D {
     bodyGeo.rotateY(Math.PI);
     bodyGeo.rotateZ(-Math.PI / 2);
     bodyGeo.translate(0.5, 0, 0);
-    bodyGeo.scale(1.0, 1.0, 0.44);
+    bodyGeo.scale(1.0, 0.78, 0.74);
     this.treatBodyMesh = new THREE.Mesh(bodyGeo, this.treatBodyMat);
     this.treatBodyMesh.position.set(0.076, 0, 0);
     this.treatBodyMesh.renderOrder = 30;
 
     // Ribbed metallic heat-seal / rolled foil tail that slides forward & thickens slightly as tube empties!
-    const rolledGeo = new THREE.CylinderGeometry(0.028, 0.028, 0.195, 16);
-    this.treatRolledMesh = new THREE.Mesh(rolledGeo, crimpMat);
+    // Dog chew stick: the back end is a rounded baked cap, not a rolled foil seal.
+    const rolledGeo = new THREE.SphereGeometry(0.062, 16, 12);
+    rolledGeo.scale(0.7, 1.0, 0.95);
+    this.treatRolledMesh = new THREE.Mesh(rolledGeo, this.treatBodyMat);
+    crimpMat.visible = false;
     this.treatRolledMesh.position.set(0.68, 0, 0);
     this.treatRolledMesh.renderOrder = 31;
 
+    // No foil spout on a chew stick: the bitten front end (treatPureeMesh) meets the stick directly.
+    this.treatNozzleMesh.visible = false;
+    cavityMesh.visible = false;
     this.treatGroup.add(
       this.treatPureeMesh,
       cavityMesh,
@@ -5529,13 +5487,12 @@ export class KuroCatEngine3D {
     this.treatGroup.quaternion.copy(this.treatQuat);
     this.treatGroup.scale.setScalar(this.treatPopScale);
 
-    // Visually squeeze/roll the Churu packet shorter from the back as treatAmount goes 1 -> 0!
+    // The chew stick gets shorter from the back as treatAmount goes 1 -> 0.
     const rem = clamp(this.treatAmount, 0.12, 1.0);
     const bodyLen = 0.24 + rem * 0.52;
     this.treatBodyMesh.scale.set(bodyLen, 1.0, 1.0);
     this.treatRolledMesh.position.x = 0.076 + bodyLen + 0.014;
-    const rollThick = 1.0 + (1 - rem) * 0.62;
-    this.treatRolledMesh.scale.set(rollThick, 1.0, rollThick);
+    this.treatRolledMesh.scale.setScalar(1);
 
     // Plump creamy puree blob swells while squeezing & compresses subtly with each tongue lick!
     const isLicking = this.treatPhase === 'licking';
@@ -6028,8 +5985,14 @@ export class KuroCatEngine3D {
       if (this.hadHeartyPet && t - this.petEndedAt > 1.2 && t - this.petEndedAt < 6.0) {
         this.hadHeartyPet = false;
         this.kneadPhase = 0;
-        this.idleAct = { kind: 'knead', t0: t, dur: 3.8, side: 1 };
-        this.nextIdleAct = t + 5.6;
+        if (this.isDog) {
+          this.idleAct = { kind: 'playBow', t0: t, dur: 2.2, side: 1 };
+          this.greetUntil = t + 2.2;
+          this.nextIdleAct = t + 4.4;
+        } else {
+          this.idleAct = { kind: 'knead', t0: t, dur: 3.8, side: 1 };
+          this.nextIdleAct = t + 5.6;
+        }
       } else if (!this.dozeDoneThisIdle && idleSec > dozeStartSec && idleSec < sleepAfterSec - 1.5) {
         this.dozeDoneThisIdle = true;
         this.dozeJoltFired = false;
@@ -6043,9 +6006,11 @@ export class KuroCatEngine3D {
         const pool: IdleAct3D['kind'][] =
           idleSec > 7.5
             ? this.isDog
-              ? ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'tail', 'tilt', 'stretch', 'yawn']
+              ? ['tilt', 'ear', 'look', 'tail', 'tail', 'tilt', 'stretch', 'yawn', 'ear']
               : ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
-            : ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail'];
+            : this.isDog
+              ? ['tilt', 'tilt', 'ear', 'look', 'tail', 'tail']
+              : ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail'];
         const kind = pool[Math.floor(Math.random() * pool.length)];
         const durMap: Record<IdleAct3D['kind'], number> = {
           tilt: 1.9,
@@ -6058,6 +6023,7 @@ export class KuroCatEngine3D {
           stretch: 2.7,
           groom: 3.4,
           knead: 3.8,
+          playBow: 2.2,
         };
         this.dozeJoltFired = false;
         this.groomSparkleFired = false;
@@ -6110,6 +6076,8 @@ export class KuroCatEngine3D {
       }
     } else if (act && act.kind === 'stretch') {
       targetStretch = smoothstep(0.06, 0.28, actU) * (1 - smoothstep(0.74, 0.96, actU));
+    } else if (act && act.kind === 'playBow') {
+      targetStretch = 0.9 * smoothstep(0.04, 0.22, actU) * (1 - smoothstep(0.76, 0.98, actU));
     } else if (act && act.kind === 'groom') {
       targetGroom = smoothstep(0.0, 0.14, actU) * (1 - smoothstep(0.86, 1.0, actU));
       if (actU >= 0.12 && actU < 0.44) {
@@ -6145,6 +6113,7 @@ export class KuroCatEngine3D {
     this.dozeNod += (targetDozeNod - this.dozeNod) * approach(9, dt);
     this.yawnAmt += (targetYawn - this.yawnAmt) * approach(12, dt);
     this.stretchAmt += (targetStretch - this.stretchAmt) * approach(8, dt);
+    this.playBowAmt += ((act && act.kind === 'playBow' ? 1 : 0) - this.playBowAmt) * approach(10, dt);
     this.groomAmt += (targetGroom - this.groomAmt) * approach(12, dt);
     this.groomLickAmt += (targetGroomLick - this.groomLickAmt) * approach(18, dt);
     this.groomEarPressL += (targetEarPressL - this.groomEarPressL) * approach(16, dt);
@@ -6424,7 +6393,14 @@ export class KuroCatEngine3D {
     if (this.isDog && this.tiltEnv > 0) {
       targetRoll += this.tiltSide * 0.3 * this.tiltEnv;
     }
-    this.headRot.roll = this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake;
+    if (this.isDog && dizzy > 0.12 && dizzyRem > 0 && dizzyRem < 0.05 && t - this.shakeStart > 1.5) this.shakeStart = t + 0.1;
+    const su = (t - this.shakeStart) / 0.85;
+    const shake = this.isDog && su >= 0 && su <= 1 ? Math.sin(su * Math.PI * 9) * Math.sin(su * Math.PI) : 0;
+    this.headRot.roll = this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake + shake * 0.36;
+    if (shake !== 0) {
+      this.bend.x += shake * 0.2;
+      this.sEars.kick(shake * 1.4);
+    }
 
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
     this.deformCatBody();
@@ -6602,7 +6578,7 @@ export class KuroCatEngine3D {
     }
     const dozeClose = this.dozeLidClose;
     const yawnClose = Math.min(1, this.yawnAmt * 1.45);
-    const stretchClose = Math.min(1, this.stretchAmt * 1.25);
+    const stretchClose = Math.min(1, this.stretchAmt * 1.25) * (1 - this.playBowAmt);
     const groomClose = Math.min(0.85, this.groomAmt * 0.95);
 
     const forceOpenEye = boopActive || dizzy > 0.05;
@@ -6770,11 +6746,13 @@ export class KuroCatEngine3D {
     const tailRest = this.currentTailRest();
     for (let i = 0; i < tailRest.length; i++) {
       const w = i / (tailRest.length - 1);
-      const pt = this.tailCurve.points[i].lerpVectors(tailRest[i], this.tailSleepPts[i], this.sleepAmt);
-      if (this.stretchAmt > 0.01) {
+      const sleepWrap = this.isDog && this.tailCurl ? 0 : this.sleepAmt;
+      const pt = this.tailCurve.points[i].lerpVectors(tailRest[i], this.tailSleepPts[i], sleepWrap);
+      const stretchTail = this.stretchAmt * (1 - this.playBowAmt);
+      if (stretchTail > 0.01) {
         tmpTail.copy(this.tailStretchPts[i]);
-        tmpTail.x += Math.sin(t * 18) * 0.05 * w * this.stretchAmt;
-        pt.lerp(tmpTail, this.stretchAmt);
+        tmpTail.x += Math.sin(t * 18) * 0.05 * w * stretchTail;
+        pt.lerp(tmpTail, stretchTail);
       }
       if (scruff > 0.01) {
         tmpTail.copy(this.tailScruffPts[i]);

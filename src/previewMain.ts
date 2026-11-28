@@ -12,6 +12,7 @@
 //   setPrivacy(on)
 //   mouseWiggle(ms, stepMs)
 //   pressKey(vk)
+//   pokeTail(n), drag(ms)
 //   privacyType(count, gapMs) -> Promise<void>
 import { KuroCatEngine } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
@@ -73,6 +74,34 @@ const api = {
   setPrivacy(on: boolean): void {
     engine2d.setPrivacyMode(on);
     engine3d?.setPrivacyMode(on);
+  },
+  /** Starts the treat in auto-demo mode (the pet tracks, reaches and eats it by itself). */
+  treat(on = true): void {
+    if (on) {
+      engine3d?.startTreatMode();
+      engine3d?.setTreatAutoDemo(true);
+    } else {
+      engine3d?.stopTreatMode();
+    }
+  },
+  /** Pokes the tail n times (3 in a row makes a dog play-bow). */
+  async pokeTail(n = 3, gapMs = 250): Promise<void> {
+    for (let i = 0; i < n; i++) {
+      engine3d?.triggerTailPokeDemo();
+      await sleep(gapMs);
+    }
+  },
+  /** Drags the window for ms, then lets go (a dog shakes off afterwards). */
+  async drag(ms = 700): Promise<void> {
+    engine3d?.setDragging(true, 0.6);
+    const t0 = performance.now();
+    let dir = 1;
+    while (performance.now() - t0 < ms) {
+      engine3d?.updateDragVelocity(0.8 * dir, 0);
+      dir = -dir;
+      await sleep(120);
+    }
+    engine3d?.setDragging(false);
   },
   /** One key press (Windows virtual-key code), e.g. 13 = Enter, 8 = Backspace. */
   async pressKey(vk = 13): Promise<void> {
