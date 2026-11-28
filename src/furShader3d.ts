@@ -1083,31 +1083,44 @@ export class FurShaderSystem {
  * hanging down -Y with unit length, curling toward +Z, about 1 unit wide at the root.
  * Instanced and placed by the engine on ears, chest ruff, cheeks, crown, flanks and tail.
  */
-export function makeFurLockGeometry(segments = 10, radial = 10): THREE.BufferGeometry {
+export function makeFurLockGeometry(segments = 10, radial = 7): THREE.BufferGeometry {
+  // A lock is a small clump of three tapered strands that share a root and fan out a little, each
+  // ending in a point. Pointed, split tips give the silhouette a wispy fur edge; the old single
+  // leaf shape read as a flat petal.
   const pos: number[] = [];
   const along: number[] = [];
   const idx: number[] = [];
-  for (let i = 0; i <= segments; i++) {
-    const t = i / segments;
-    const cx = 0.1 * Math.sin(t * Math.PI * 1.35);
-    const cy = -t;
-    const cz = 0.24 * t * t;
-    // leaf-shaped lock: full width most of the way, then a soft rounded tip
-    const w = 0.5 * Math.pow(Math.max(0, 1 - Math.pow(t, 2.4)), 0.55) * (0.86 + 0.14 * Math.sin(Math.PI * Math.min(1, t * 1.5))) + 0.004;
-    const th = w * 0.55;
-    for (let j = 0; j < radial; j++) {
-      const a = (j / radial) * Math.PI * 2;
-      pos.push(cx + Math.cos(a) * w, cy, cz + Math.sin(a) * th);
-      along.push(t);
+  const strands = [
+    { off: 0.0, len: 1.0, w: 0.28, curl: 1.0 },
+    { off: -1.0, len: 0.86, w: 0.23, curl: 0.8 },
+    { off: 1.0, len: 0.9, w: 0.23, curl: 0.9 },
+  ];
+  for (const st of strands) {
+    const base = pos.length / 3;
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const ty = t * st.len;
+      // fan out from the shared root, with a soft S-wave so strands don't look like straight blades
+      const cx = st.off * (0.12 * t + 0.08 * t * t) + 0.07 * Math.sin(ty * Math.PI * 1.35) * st.curl;
+      const cy = -ty;
+      const cz = 0.24 * ty * ty;
+      // full at the root, tapering to a fine point at the tip
+      const w = st.w * Math.pow(Math.max(0, 1 - Math.pow(t, 1.6)), 0.6) * (0.9 + 0.1 * Math.sin(Math.PI * Math.min(1, t * 1.6))) + 0.003;
+      const th = w * 0.7;
+      for (let j = 0; j < radial; j++) {
+        const a = (j / radial) * Math.PI * 2;
+        pos.push(cx + Math.cos(a) * w, cy, cz + Math.sin(a) * th);
+        along.push(t);
+      }
     }
-  }
-  for (let i = 0; i < segments; i++) {
-    for (let j = 0; j < radial; j++) {
-      const a = i * radial + j;
-      const b = i * radial + ((j + 1) % radial);
-      const c = a + radial;
-      const d = b + radial;
-      idx.push(a, c, b, b, c, d);
+    for (let i = 0; i < segments; i++) {
+      for (let j = 0; j < radial; j++) {
+        const a = base + i * radial + j;
+        const b = base + i * radial + ((j + 1) % radial);
+        const c = a + radial;
+        const d = b + radial;
+        idx.push(a, c, b, b, c, d);
+      }
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -1140,7 +1153,7 @@ export function createFurLockMaterial(): THREE.ShaderMaterial {
           // Soft fur: shade mostly with the lock's outward direction (its local +Z, set to the body
           // normal when placed) so overlapping locks read as soft clumps instead of faceted shards.
           vec3 baseN = normalize(mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0));
-          nrm = normalize(mix(nrm, baseN, 0.72));
+          nrm = normalize(mix(nrm, baseN, 0.88));
         #endif
         #ifdef USE_INSTANCING_COLOR
           vCol = instanceColor;
@@ -1159,7 +1172,7 @@ export function createFurLockMaterial(): THREE.ShaderMaterial {
       varying vec3 vViewDir;
       varying vec3 vCol;
       void main() {
-        vec3 col = vCol * mix(0.8, 1.06, smoothstep(0.0, 0.75, vAlong));
+        vec3 col = vCol * mix(0.92, 1.02, smoothstep(0.0, 0.8, vAlong));
         vec3 n = normalize(vNormal);
         vec3 v = normalize(vViewDir);
         float ndv = clamp(abs(dot(n, v)), 0.0, 1.0);
@@ -1167,7 +1180,7 @@ export function createFurLockMaterial(): THREE.ShaderMaterial {
         float wrap = keyLit * 0.5 + 0.5;
         col *= mix(0.8, 1.08, smoothstep(0.10, 0.92, wrap));
         col += vec3(0.040, 0.034, 0.026) * max(0.0, keyLit) * 0.5;
-        col *= 1.0 - 0.18 * pow(1.0 - ndv, 2.0);
+        col *= 1.0 - 0.05 * pow(1.0 - ndv, 2.0);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }
