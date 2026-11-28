@@ -759,7 +759,8 @@ function syncUI(): void {
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
   renderBreedPills();
 
-  const renderMode = settings.renderMode === '2d' ? '2d' : '3d';
+  // KuroDog is 3D-only; the 2D switch stays hidden.
+  const renderMode = '3d' as '2d' | '3d';
   const collarColor =
     settings.collarColor === 'red' ||
     settings.collarColor === 'blue' ||
@@ -778,7 +779,7 @@ function syncUI(): void {
 
   const isDafeiyu = settings.catBreed === 'dafeiyu';
   document.getElementById('style-card')?.classList.toggle('hidden', isDafeiyu);
-  document.getElementById('render-mode-row')?.classList.toggle('hidden', isDafeiyu);
+  document.getElementById('render-mode-row')?.classList.add('hidden');
   document.getElementById('treat-card')?.classList.toggle('hidden', isDafeiyu);
   const collarRowEl = document.getElementById('collar-row');
   if (collarRowEl) {

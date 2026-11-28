@@ -294,11 +294,10 @@ pub fn default_render_mode() -> String {
     "3d".to_string()
 }
 
-pub fn normalize_render_mode(raw: &str) -> String {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "2d" => "2d".to_string(),
-        _ => "3d".to_string(),
-    }
+/// KuroDog is 3D-only: the dogs are designed for the 3D renderer, so any saved or requested "2d" becomes "3d".
+/// The 2D engine stays in the code as the fallback when WebGL is unavailable.
+pub fn normalize_render_mode(_raw: &str) -> String {
+    "3d".to_string()
 }
 
 pub fn default_collar_color() -> String {

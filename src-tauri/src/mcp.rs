@@ -1824,7 +1824,7 @@ fn tool_definitions() -> Value {
                 "properties": {
                     "catBreed": { "type": "string", "description": "Active skin ID to switch to (e.g. 'golden-retriever', 'indie', or a custom ID)." },
                     "laoWuHandover": { "type": "boolean", "default": true, "description": "Play the Lao Wu handover animation when switching between built-in 3D cats (default: true)." },
-                    "renderMode": { "type": "string", "enum": ["2d", "3d"], "description": "Visual engine mode: '2d' or '3d'." },
+                    "renderMode": { "type": "string", "enum": ["3d"], "description": "Visual engine mode. KuroDog is 3D-only." },
                     "collarColor": { "type": "string", "enum": ["none", "red", "blue", "pink", "green"], "description": "Optional 3D collar & gold bell color." },
                     "headphoneMode": { "type": "string", "enum": ["auto", "on", "off"], "description": "Gaming headset mode." },
                     "scale": { "type": "number", "minimum": 0.2, "maximum": 1.5 },

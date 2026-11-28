@@ -577,7 +577,6 @@ function shouldUseGamepadNow(): boolean {
 
 function wants3DNow(): boolean {
   return (
-    settings.renderMode !== '2d' &&
     settings.catBreed !== 'dafeiyu' &&
     !tailPickerOpen &&
     !isWin7Ulw &&
@@ -914,7 +913,8 @@ function syncMenuUI(): void {
   const activeCat = catList.find((c) => c.id === settings.catBreed) ?? catList[0];
   renderBreedPills();
 
-  const renderMode: DesktopRenderMode = settings.renderMode === '2d' ? '2d' : '3d';
+  // KuroDog is 3D-only; the 2D switch stays hidden.
+  const renderMode = '3d' as DesktopRenderMode;
   const collarColor: CollarColorId =
     settings.collarColor === 'red' ||
     settings.collarColor === 'blue' ||
@@ -938,7 +938,7 @@ function syncMenuUI(): void {
   }
   const renderModeRowEl = document.getElementById('render-mode-row');
   if (renderModeRowEl) {
-    renderModeRowEl.classList.toggle('hidden', isDafeiyu);
+    renderModeRowEl.classList.add('hidden');
   }
   const collarRowEl = document.getElementById('collar-row');
   if (collarRowEl) {
