@@ -1692,7 +1692,7 @@ fn cat_skin_properties_schema() -> Value {
         "bodyChubbiness": { "type": "number", "minimum": 0.80, "maximum": 1.25, "description": "Torso chubbiness multiplier (default 1.0)" },
         "spots": {
             "type": "array",
-            "description": "Custom cat markings/spots (up to 16 in 3D, unlimited in 2D). rx/ry are in 2D canvas px (recommended 6..42).",
+            "description": "Custom coat markings/spots (up to 16 in 3D, unlimited in 2D). rx/ry are in 2D canvas px (recommended 6..42).",
             "items": {
                 "type": "object",
                 "required": ["part", "x", "y", "rx", "ry", "color"],
@@ -1723,7 +1723,7 @@ fn tool_definitions() -> Value {
     json!([
         {
             "name": "list_cats",
-            "description": "List all available KuroDog skins (built-in cats, 'dafeiyu', and custom cats) and show which skin is currently active on screen.",
+            "description": "List all available KuroDog pets (the built-in Indy and any custom pets) and show which one is currently active on screen.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -1732,7 +1732,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "get_cat_schema",
-            "description": "Get the full Cat Skin JSON schema — including patterns, faceShape, earShape (incl. folded/floppy/tall), full eye/pupil/heterochromia/nose/mouth/eyebrow/whisker/blush sculpting, spots[], and Tiger / Tibetan Fox / Scottish Fold examples.",
+            "description": "Get the full pet skin JSON schema — including patterns, faceShape, earShape (incl. folded/floppy/tall), full eye/pupil/heterochromia/nose/mouth/eyebrow/whisker/blush sculpting, spots[], and Tiger / Tibetan Fox / Scottish Fold examples.",
             "inputSchema": {
                 "type": "object",
                 "properties": {},
@@ -1741,7 +1741,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "upsert_cat",
-            "description": "Create a new custom cat skin or update an existing one with full 2D & 3D live hot-reload! Supports coat colors, pattern, faceShape, earShape, eye/pupil/heterochromia, nose/mouth/eyebrow/whisker/blush sculpting, and spots[]. Set merge: true to patch only supplied fields.",
+            "description": "Create a new custom pet skin (a dog unless species is \"cat\") or update an existing one with full 2D & 3D live hot-reload! Supports coat colors, pattern, faceShape, earShape, eye/pupil/heterochromia, nose/mouth/eyebrow/whisker/blush sculpting, and spots[]. Set merge: true to patch only supplied fields.",
             "inputSchema": {
                 "type": "object",
                 "required": ["cat"],
@@ -1754,24 +1754,24 @@ fn tool_definitions() -> Value {
                     "activate": {
                         "type": "boolean",
                         "default": true,
-                        "description": "Immediately switch the live desktop cat to this skin (default: true)."
+                        "description": "Immediately switch the live desktop pet to this skin (default: true)."
                     },
                     "merge": {
                         "type": "boolean",
                         "default": false,
-                        "description": "When true and a cat with this ID already exists, merge only the provided fields onto it instead of replacing all fields."
+                        "description": "When true and a pet with this ID already exists, merge only the provided fields onto it instead of replacing all fields."
                     }
                 }
             }
         },
         {
             "name": "patch_cat",
-            "description": "Partially update an existing cat skin by ID — only send fields you want to change; keeps all other colors, contour settings, and spots intact.",
+            "description": "Partially update an existing pet skin by ID — only send fields you want to change; keeps all other colors, contour settings, and spots intact.",
             "inputSchema": {
                 "type": "object",
                 "required": ["id", "patch"],
                 "properties": {
-                    "id": { "type": "string", "description": "Existing cat ID to modify (e.g. 'black', 'ragdoll', or custom ID)" },
+                    "id": { "type": "string", "description": "Existing pet ID to modify (e.g. 'indie' for Indy, or a custom ID)" },
                     "patch": {
                         "type": "object",
                         "description": "Subset of CatSkinConfig fields to update",
@@ -1780,30 +1780,30 @@ fn tool_definitions() -> Value {
                     "activate": {
                         "type": "boolean",
                         "default": true,
-                        "description": "Immediately switch to this cat after patching (default: true)."
+                        "description": "Immediately switch to this pet after patching (default: true)."
                     }
                 }
             }
         },
         {
             "name": "switch_cat",
-            "description": "Switch the active skin displayed on the user's desktop by ID (e.g. 'black', 'ragdoll', 'orange-tabby', 'calico', 'tuxedo', 'siamese', 'dafeiyu', or any custom ID).",
+            "description": "Switch the active pet displayed on the user's desktop by ID (e.g. 'indie' for Indy, or any custom ID).",
             "inputSchema": {
                 "type": "object",
                 "required": ["id"],
                 "properties": {
-                    "id": { "type": "string", "description": "Cat ID to activate" }
+                    "id": { "type": "string", "description": "Pet ID to activate" }
                 }
             }
         },
         {
             "name": "delete_cat",
-            "description": "Delete a custom cat skin (or reset a customized built-in skin back to default).",
+            "description": "Delete a custom pet skin (or reset a customized built-in pet back to default).",
             "inputSchema": {
                 "type": "object",
                 "required": ["id"],
                 "properties": {
-                    "id": { "type": "string", "description": "Custom cat ID to delete" }
+                    "id": { "type": "string", "description": "Custom pet ID to delete" }
                 }
             }
         },
@@ -1823,7 +1823,7 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "catBreed": { "type": "string", "description": "Active skin ID to switch to (e.g. 'indie', or a custom ID)." },
-                    "laoWuHandover": { "type": "boolean", "default": true, "description": "Play the Lao Wu handover animation when switching between built-in 3D cats (default: true)." },
+                    "laoWuHandover": { "type": "boolean", "default": true, "description": "Legacy KuroCat setting; it has no effect in KuroDog (default: true)." },
                     "renderMode": { "type": "string", "enum": ["3d"], "description": "Visual engine mode. KuroDog is 3D-only." },
                     "collarColor": { "type": "string", "enum": ["none", "red", "blue", "pink", "green"], "description": "Optional 3D collar & gold bell color." },
                     "headphoneMode": { "type": "string", "enum": ["auto", "on", "off"], "description": "Gaming headset mode." },
@@ -1840,7 +1840,7 @@ fn tool_definitions() -> Value {
                     },
                     "showKeyBubbles": { "type": "boolean" },
                     "soundEnabled": { "type": "boolean" },
-                    "idlePurrEnabled": { "type": "boolean", "description": "Play soft purring during idle keyboard kneading (default: false)." },
+                    "idlePurrEnabled": { "type": "boolean", "description": "Legacy KuroCat setting; dogs do not purr, so it has no effect in KuroDog (default: false)." },
                     "typingSoundEnabled": { "type": "boolean" },
                     "soundVolume": { "type": "number", "minimum": 0.0, "maximum": 1.0, "description": "Master sound volume from 0.0 (0%) to 1.0 (100%, default)." },
                     "soundMuted": { "type": "boolean", "description": "Mute all KuroDog sounds when true (default: false)." },
@@ -1957,13 +1957,13 @@ fn execute_tool(
                 } else {
                     match serde_json::from_value::<CatSkinConfig>(cat_val.clone()) {
                         Ok(c) => upsert_custom_cat(c),
-                        Err(e) => Err(format!("Invalid cat skin JSON: {}", e)),
+                        Err(e) => Err(format!("Invalid pet skin JSON: {}", e)),
                     }
                 }
             } else {
                 match serde_json::from_value::<CatSkinConfig>(cat_val.clone()) {
                     Ok(c) => upsert_custom_cat(c),
-                    Err(e) => Err(format!("Invalid cat skin JSON: {}", e)),
+                    Err(e) => Err(format!("Invalid pet skin JSON: {}", e)),
                 }
             };
 
@@ -1985,7 +1985,7 @@ fn execute_tool(
                         "cat": saved
                     }))
                 }
-                Err(e) => err_text(&format!("Failed to save custom cat: {}", e)),
+                Err(e) => err_text(&format!("Failed to save custom pet: {}", e)),
             }
         }
         "patch_cat" => {
@@ -2056,7 +2056,7 @@ fn execute_tool(
                             "id": id
                         }))
                     } else {
-                        err_text(&format!("No custom cat entry found for '{}'.", id))
+                        err_text(&format!("No custom pet entry found for '{}'.", id))
                     }
                 }
                 Err(e) => err_text(&format!("Failed to delete cat: {}", e)),
@@ -2262,7 +2262,7 @@ pub fn handle_jsonrpc(
                     "name": SERVER_NAME,
                     "version": SERVER_VERSION
                 },
-                "instructions": "Use get_cat_schema to inspect the custom cat skin format (including faceShape, jawSquareness, earShape, eyeSquint, and spots[]), upsert_cat or patch_cat to customize the live desktop pet in 2D & 3D, and set_agent_status / trigger_action to animate the pet as a real-time AI coding companion."
+                "instructions": "Use get_cat_schema to inspect the custom pet skin format (including faceShape, jawSquareness, earShape, eyeSquint, and spots[]), upsert_cat or patch_cat to customize the live desktop pet in 2D & 3D, and set_agent_status / trigger_action to animate the pet as a real-time AI coding companion."
             }))
         }
         "ping" => Ok(json!({})),

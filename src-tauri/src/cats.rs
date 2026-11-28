@@ -431,8 +431,9 @@ pub fn normalize_ear_shape(raw: &str) -> Option<String> {
 
 pub fn normalize_species(raw: &str) -> Option<String> {
     match raw.trim().to_ascii_lowercase().as_str() {
-        "cat" | "kitten" | "feline" | "default" => Some("cat".to_string()),
-        "dog" | "puppy" | "canine" | "pup" => Some("dog".to_string()),
+        "cat" | "kitten" | "feline" => Some("cat".to_string()),
+        // KuroDog: "default" (and no species at all) means a dog
+        "dog" | "puppy" | "canine" | "pup" | "default" => Some("dog".to_string()),
         _ => None,
     }
 }

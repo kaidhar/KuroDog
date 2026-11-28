@@ -203,8 +203,9 @@ function clampNum(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+/** KuroDog: a pet is a dog unless it explicitly says species 'cat'. */
 export function resolveSpecies(raw?: Partial<CatSkinConfig> | null): PetSpecies {
-  return String(raw?.species || '').toLowerCase() === 'dog' ? 'dog' : 'cat';
+  return String(raw?.species || '').toLowerCase() === 'cat' ? 'cat' : 'dog';
 }
 
 export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatContourResolved {
