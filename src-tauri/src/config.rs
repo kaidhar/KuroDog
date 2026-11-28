@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn default_cat_breed() -> String {
-    "black".to_string()
+    crate::cats::DEFAULT_PET_ID.to_string()
 }
 
 fn default_lao_wu_handover() -> bool {
@@ -231,7 +231,7 @@ fn default_autostart() -> bool {
 }
 
 fn default_mcp_port() -> u16 {
-    27420
+    27440
 }
 
 fn default_obs_enabled() -> bool {
@@ -239,7 +239,7 @@ fn default_obs_enabled() -> bool {
 }
 
 fn default_obs_port() -> u16 {
-    27421
+    27441
 }
 
 fn default_obs_hide_pet() -> bool {
@@ -621,7 +621,7 @@ pub fn app_data_dir() -> PathBuf {
         let base = std::env::var("APPDATA")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."));
-        base.join("kuro-cat-pet")
+        base.join("kuro-dog-pet")
     }
     #[cfg(target_os = "macos")]
     {
@@ -630,14 +630,14 @@ pub fn app_data_dir() -> PathBuf {
             .unwrap_or_else(|_| PathBuf::from("."));
         home.join("Library")
             .join("Application Support")
-            .join("kuro-cat-pet")
+            .join("kuro-dog-pet")
     }
     #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let home = std::env::var("HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|_| PathBuf::from("."));
-        home.join(".config").join("kuro-cat-pet")
+        home.join(".config").join("kuro-dog-pet")
     }
 }
 
@@ -666,6 +666,10 @@ pub fn load_settings() -> AppSettings {
             parsed.language = normalize_language(&parsed.language);
             parsed.pause_hotkey = normalize_pause_hotkey(&parsed.pause_hotkey);
             parsed.treat_flavor = normalize_treat_flavor(&parsed.treat_flavor);
+            if !crate::cats::cat_exists(&parsed.cat_breed) {
+                // e.g. a settings file that still points at a removed built-in
+                parsed.cat_breed = crate::cats::DEFAULT_PET_ID.to_string();
+            }
             return parsed;
         }
     }
@@ -709,8 +713,8 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
     }
 
     let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-    let value_name = to_wide("KuroCat");
-    let legacy_value_name = to_wide("KuroCatPet");
+    let value_name = to_wide("KuroDog");
+    let legacy_value_name = to_wide("KuroDogPet");
 
     unsafe {
         let mut hkey: HKEY = std::ptr::null_mut();
@@ -763,7 +767,7 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
 pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
     let home = std::env::var("HOME").map_err(|e| e.to_string())?;
     let agents_dir = PathBuf::from(home).join("Library").join("LaunchAgents");
-    let plist_path = agents_dir.join("com.kurocat.pet.plist");
+    let plist_path = agents_dir.join("com.kurodog.pet.plist");
 
     if enabled {
         fs::create_dir_all(&agents_dir).map_err(|e| e.to_string())?;
@@ -777,7 +781,7 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.kurocat.pet</string>
+    <string>com.kurodog.pet</string>
     <key>ProgramArguments</key>
     <array>
         <string>{}</string>
@@ -809,7 +813,7 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
             PathBuf::from(home).join(".config")
         });
     let autostart_dir = config_root.join("autostart");
-    let desktop_path = autostart_dir.join("kurocat.desktop");
+    let desktop_path = autostart_dir.join("kurodog.desktop");
 
     if enabled {
         fs::create_dir_all(&autostart_dir).map_err(|e| e.to_string())?;
@@ -820,10 +824,10 @@ pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
         let entry = format!(
             "[Desktop Entry]\n\
              Type=Application\n\
-             Name=KuroCat\n\
+             Name=KuroDog\n\
              Comment=Minimalist desktop cat typing & mouse companion\n\
              Exec=\"{exe}\"\n\
-             Icon=KuroCat\n\
+             Icon=KuroDog\n\
              Terminal=false\n\
              X-GNOME-Autostart-enabled=true\n",
             exe = exe.replace('"', "\\\"")
@@ -853,13 +857,13 @@ pub fn create_desktop_shortcut() -> Result<String, String> {
 
     let script = format!(
         "$desktop = [Environment]::GetFolderPath('Desktop'); \
-         $lnk = Join-Path $desktop 'KuroCat.lnk'; \
+         $lnk = Join-Path $desktop 'KuroDog.lnk'; \
          $ws = New-Object -ComObject WScript.Shell; \
          $s = $ws.CreateShortcut($lnk); \
          $s.TargetPath = '{exe}'; \
          $s.WorkingDirectory = '{wd}'; \
          $s.IconLocation = '{exe},0'; \
-         $s.Description = 'KuroCat Desktop Companion'; \
+         $s.Description = 'KuroDog Desktop Companion'; \
          $s.Save(); \
          Write-Output $lnk",
         exe = exe_str,

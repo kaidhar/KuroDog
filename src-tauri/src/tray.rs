@@ -489,7 +489,7 @@ fn build_tray_menu(
         None::<&str>,
     )?;
 
-    let obs_port = if initial.obs_port == 0 { 27421 } else { initial.obs_port };
+    let obs_port = if initial.obs_port == 0 { 27441 } else { initial.obs_port };
     let obs_toggle = CheckMenuItem::with_id(
         app,
         "obs_toggle",
@@ -907,7 +907,7 @@ pub fn refresh_tray_menu(app: &AppHandle) {
         if let Some(tray) = app.tray_by_id("kuro-tray") {
             let _ = tray.set_menu(Some(new_menu));
             let tip = if paused {
-                format!("KuroCat ({})", t(&settings.language, "tray.pause_guard"))
+                format!("KuroDog ({})", t(&settings.language, "tray.pause_guard"))
             } else {
                 default_tray_tooltip(&settings.language)
             };
@@ -936,7 +936,7 @@ pub fn toggle_pause_guard(app: &AppHandle) -> bool {
     };
     if let Some(tray) = app.tray_by_id("kuro-tray") {
         let tip = if next {
-            format!("KuroCat ({})", t(&lang, "tray.pause_guard"))
+            format!("KuroDog ({})", t(&lang, "tray.pause_guard"))
         } else {
             default_tray_tooltip(&lang)
         };
@@ -1251,7 +1251,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                             s.obs_hide_pet = false;
                         }
                         if s.obs_port == 0 {
-                            s.obs_port = 27421;
+                            s.obs_port = 27441;
                         }
                         crate::config::save_settings(&s);
                         (s.obs_enabled, s.obs_port, s.clone())
@@ -1274,7 +1274,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                             s.obs_enabled = true;
                         }
                         if s.obs_port == 0 {
-                            s.obs_port = 27421;
+                            s.obs_port = 27441;
                         }
                         s.obs_hide_pet = next_hide;
                         crate::config::save_settings(&s);
@@ -1291,7 +1291,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let (port, enabled_changed, updated) = {
                         let mut s = state.settings.lock().unwrap();
                         if s.obs_port == 0 {
-                            s.obs_port = 27421;
+                            s.obs_port = 27441;
                         }
                         let changed = !s.obs_enabled;
                         if changed {

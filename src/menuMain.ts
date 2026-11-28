@@ -3,7 +3,7 @@ import { syncDeskOptions } from './deskOptions';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
-import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
+import { DEFAULT_BUILTIN_CATS, DEFAULT_PET_ID, type CatSkinConfig } from './catSkins';
 import type { TreatFlavor } from './treatTypes';
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
 import {
@@ -90,8 +90,8 @@ interface AdminStatus {
 type MenuTabId = 'appearance' | 'interact' | 'system';
 type InteractSectionId = 'keyboard' | 'peripherals' | 'emotions' | 'companion';
 
-const BREED_COLLAPSED_STORAGE_KEY = 'kurocat_breed_collapsed';
-const INTERACT_COLLAPSED_STORAGE_KEY = 'kurocat_interact_collapsed_v2';
+const BREED_COLLAPSED_STORAGE_KEY = 'kurodog_breed_collapsed';
+const INTERACT_COLLAPSED_STORAGE_KEY = 'kurodog_interact_collapsed_v2';
 
 const DEFAULT_INTERACT_COLLAPSED: Record<InteractSectionId, boolean> = {
   keyboard: true,
@@ -159,10 +159,10 @@ let settings: AppSettings = {
   pauseHotkey: 'Alt+Shift+P',
   autostart: true,
   autostartAdmin: false,
-  catBreed: 'black',
+  catBreed: DEFAULT_PET_ID,
   laoWuHandover: true,
   mcpEnabled: true,
-  mcpPort: 27420,
+  mcpPort: 27440,
   keyboardLayout: isMacPlatform() ? 'macbook' : '65',
   trackpadEnabled: false,
   whiteKeyboard: false,
@@ -171,7 +171,7 @@ let settings: AppSettings = {
   tailKeyMode: 'smart',
   tailKeyIds: [...DEFAULT_TAIL_KEY_IDS],
   obsEnabled: false,
-  obsPort: 27421,
+  obsPort: 27441,
   obsHidePet: false,
   liveCaptureEnabled: false,
   liveChromaColor: 'blue',
@@ -360,7 +360,7 @@ function formatHeaderCatName(cat: CatSkinConfig): string {
     cat.emoji && displayName.startsWith(cat.emoji)
       ? displayName.slice(cat.emoji.length).trimStart()
       : displayName;
-  return `${emoji} KuroCat · ${bareName}`;
+  return `${emoji} KuroDog · ${bareName}`;
 }
 
 function switchTab(nextTab: MenuTabId): void {
@@ -659,7 +659,7 @@ function syncUI(): void {
     obsCardBodyEl.classList.toggle('hidden', !settings.obsEnabled);
   }
   if (obsPortPillEl) {
-    obsPortPillEl.textContent = `:${settings.obsPort || 27421}`;
+    obsPortPillEl.textContent = `:${settings.obsPort || 27441}`;
     obsPortPillEl.classList.toggle('hidden', !settings.obsEnabled);
   }
   if (liveCardBodyEl) {
@@ -1370,21 +1370,14 @@ async function bootstrap(): Promise<void> {
     if (qFed !== null && Number.isFinite(Number(qFed))) {
       settings.treatFedCount = Math.max(0, Math.floor(Number(qFed)));
     }
-    // Populate all 7 built-in characters (+ optional ?custom=N for multi-skin layout verification outside Tauri)
-    catList = [
-      ...DEFAULT_BUILTIN_CATS.slice(0, 2),
-      { ...DEFAULT_BUILTIN_CATS[0], id: 'orange-tabby', name: '大橘猫', emoji: '🍊', furColor: '#e89844', accentColor: '#ff9f43', builtin: true },
-      { ...DEFAULT_BUILTIN_CATS[0], id: 'calico', name: '三花猫', emoji: '🌸', furColor: '#fbf7f0', accentColor: '#ff7eb3', builtin: true },
-      { ...DEFAULT_BUILTIN_CATS[0], id: 'tuxedo', name: '奶牛猫', emoji: '🐄', furColor: '#1a1b1f', accentColor: '#d0d7de', builtin: true },
-      { ...DEFAULT_BUILTIN_CATS[0], id: 'siamese', name: '暹罗猫', emoji: '☕', furColor: '#eee5d8', accentColor: '#c9a679', builtin: true },
-      DEFAULT_BUILTIN_CATS[2],
-    ];
+    // Populate the built-in dogs (+ optional ?custom=N for multi-skin layout verification outside Tauri)
+    catList = [...DEFAULT_BUILTIN_CATS];
     const customN = Math.max(0, Math.min(24, Number(params.get('custom') || '0') || 0));
     for (let i = 1; i <= customN; i++) {
       catList.push({
         ...DEFAULT_BUILTIN_CATS[0],
         id: `custom-pet-${i}`,
-        name: `定制萌宠 ${i}`,
+        name: `Custom pet ${i}`,
         emoji: i % 2 === 0 ? '🦊' : '🐯',
         furColor: i % 3 === 0 ? '#7ec8e3' : i % 3 === 1 ? '#f4a261' : '#e76f51',
         accentColor: '#c8f538',

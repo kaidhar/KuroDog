@@ -221,10 +221,10 @@ pub(super) fn configure_transparent_webview(window: &tauri::WebviewWindow) -> ta
             ffi::webkit_get_micro_version(),
         )
     };
-    let env_override = std::env::var("KUROCAT_LINUX_SNAPSHOT_CLEAR").ok();
+    let env_override = std::env::var("KURODOG_LINUX_SNAPSHOT_CLEAR").ok();
     let enabled = should_enable_snapshot_clear(version, env_override.as_deref());
     eprintln!(
-        "[kurocat] linux transparent snapshot-clear: webkit={:?} enabled={}",
+        "[kurodog] linux transparent snapshot-clear: webkit={:?} enabled={}",
         version, enabled
     );
     if !enabled {

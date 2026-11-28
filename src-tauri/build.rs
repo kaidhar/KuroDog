@@ -14,15 +14,15 @@ fn main() {
             for part in shim.split(';') {
                 let trimmed = part.trim();
                 if !trimmed.is_empty() {
-                    println!("cargo:rustc-link-arg-bin=KuroCat={}", trimmed);
+                    println!("cargo:rustc-link-arg-bin=KuroDog={}", trimmed);
                 }
             }
         }
         if let Ok(obj) = std::env::var("KUROCAT_YY_THUNKS_OBJ") {
             let trimmed = obj.trim();
             if !trimmed.is_empty() {
-                println!("cargo:rustc-link-arg-bin=KuroCat={}", trimmed);
-                println!("cargo:rustc-link-arg-bin=KuroCat=/SUBSYSTEM:WINDOWS,6.01");
+                println!("cargo:rustc-link-arg-bin=KuroDog={}", trimmed);
+                println!("cargo:rustc-link-arg-bin=KuroDog=/SUBSYSTEM:WINDOWS,6.01");
             }
         }
     }
@@ -30,7 +30,7 @@ fn main() {
         println!("cargo:rerun-if-changed=native/trackpad.c");
         cc::Build::new()
             .file("native/trackpad.c")
-            .compile("kurocat_trackpad");
+            .compile("kurodog_trackpad");
         println!("cargo:rustc-link-lib=framework=CoreFoundation");
     }
     tauri_build::build()

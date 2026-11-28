@@ -1789,7 +1789,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "kuro-cat-pet"
+name = "kuro-dog-pet"
 version = "5.1.5"
 dependencies = [
  "block2",

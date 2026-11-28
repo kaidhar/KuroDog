@@ -2,7 +2,7 @@ import { KuroCatEngine } from './catEngine';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import { DEFAULT_TAIL_KEY_IDS, type KeyboardOrientation, type TailKeyMode } from './tailKeyTypes';
 import type { GamepadInputState } from './gamepadTypes';
-import { BUILTIN_WEB_CATS } from '../website/src/builtinCats';
+import { DEFAULT_BUILTIN_CATS as BUILTIN_WEB_CATS, DEFAULT_PET_ID } from './catSkins';
 import { catAudio } from './audio';
 import {
   getKeyboardLayout,
@@ -239,7 +239,7 @@ function tapVk(vk: number, delayMs: number, holdMs = 82, fromDirectClick = false
 function applySettings(payload: AndroidSettingsPayload): void {
   if (!payload || typeof payload !== 'object') return;
   const prevSkin = currentSkin;
-  const breedId = payload.catBreed || lastBreedId || 'black';
+  const breedId = payload.catBreed || lastBreedId || DEFAULT_PET_ID;
   const skin = BUILTIN_WEB_CATS.find((c) => c.id === breedId) ?? BUILTIN_WEB_CATS[0];
   currentSkin = skin;
   let needsResize = false;

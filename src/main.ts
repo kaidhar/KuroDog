@@ -14,7 +14,7 @@ import {
 import { catAudio } from './audio';
 import { AgentCompanionController, type AgentCompanionEvent } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
-import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
+import { DEFAULT_BUILTIN_CATS, DEFAULT_PET_ID, type CatSkinConfig } from './catSkins';
 import {
   getKeyboardLayout,
   isKeyboardLayoutId,
@@ -124,7 +124,7 @@ interface UpdateProgressEvent {
   info: UpdateInfo | null;
 }
 
-const DISMISSED_UPDATE_STORAGE_KEY = 'kurocat_dismissed_update_version';
+const DISMISSED_UPDATE_STORAGE_KEY = 'kurodog_dismissed_update_version';
 
 function loadDismissedVersion(): string | null {
   try {
@@ -149,7 +149,7 @@ let updateBusy = false;
 let dismissedVersion: string | null = loadDismissedVersion();
 let currentToastKind: 'update' | 'admin' | 'transient' | null = null;
 let toastAutoHideTimer: number | null = null;
-const ADMIN_HINT_DISMISSED_KEY = 'kurocat_admin_game_hint_dismissed';
+const ADMIN_HINT_DISMISSED_KEY = 'kurodog_admin_game_hint_dismissed';
 let adminHintShownThisSession = false;
 let sliderDragging = false;
 let opacitySliderDragging = false;
@@ -183,10 +183,10 @@ let settings: AppSettings = {
   pauseHotkey: 'Alt+Shift+P',
   autostart: false,
   autostartAdmin: false,
-  catBreed: 'black',
+  catBreed: DEFAULT_PET_ID,
   laoWuHandover: true,
   mcpEnabled: true,
-  mcpPort: 27420,
+  mcpPort: 27440,
   keyboardLayout: isMacPlatform() ? 'macbook' : '65',
   trackpadEnabled: false,
   whiteKeyboard: false,
@@ -741,7 +741,7 @@ function formatHeaderCatName(cat: CatSkinConfig): string {
     cat.emoji && displayName.startsWith(cat.emoji)
       ? displayName.slice(cat.emoji.length).trimStart()
       : displayName;
-  return `${emoji} KuroCat ${bareName}`;
+  return `${emoji} KuroDog ${bareName}`;
 }
 
 function renderBreedPills(): void {
@@ -754,7 +754,7 @@ function renderBreedPills(): void {
     const label = formatBreedPillLabel(cat);
     btn.textContent = label;
     btn.title = label;
-    const accent = cat.accentColor || (cat.id === 'ragdoll' ? '#7ac7ff' : '#c8f538');
+    const accent = cat.accentColor || '#ffc65c';
     btn.style.setProperty('--pill-accent', accent);
     btn.classList.toggle('active', cat.id === settings.catBreed);
     breedPillsEl.appendChild(btn);
@@ -1003,7 +1003,7 @@ function syncMenuUI(): void {
 
   const fpsCapNum = settings.fpsCap === 30 ? 30 : 0;
   engine.showKeyBubbles = settings.showKeyBubbles;
-  const nextCatId = activeCat?.id || 'black';
+  const nextCatId = activeCat?.id || DEFAULT_PET_ID;
   const prevCatId = appliedCatId;
   const prevCatSkin = appliedCatSkin;
   const breedChanged = prevCatId !== null && prevCatId !== nextCatId;
@@ -1316,7 +1316,7 @@ async function createDesktopShortcut(): Promise<void> {
       hint.textContent = t('menu.created_hint');
       hint.classList.add('copied');
       setTimeout(() => {
-        hint.textContent = 'KuroCat';
+        hint.textContent = 'KuroDog';
         hint.classList.remove('copied');
       }, 1800);
     }
@@ -1591,7 +1591,7 @@ async function bootstrap(): Promise<void> {
 
   btnToastOpenEl.addEventListener('click', (e) => {
     e.stopPropagation();
-    const url = latestUpdateInfo?.releaseUrl || 'https://github.com/qianyiai/KuroCat/releases/latest';
+    const url = latestUpdateInfo?.releaseUrl || 'https://github.com/kaidhar/KuroDog/releases/latest';
     void invoke('open_release_page', { url });
   });
 
@@ -2016,7 +2016,7 @@ async function bootstrap(): Promise<void> {
           p.button === 'left' &&
           hitTestClickableKey(lastPointerClientX, lastPointerClientY, altOverride) !== null
         ) {
-          // Clicking KuroCat's own desktop keyboard triggers pure visual/audio key animation
+          // Clicking KuroDog's own desktop keyboard triggers pure visual/audio key animation
           // without hijacking the cat's left paw onto the desk mouse or double-playing mouse click SFX.
           suppressGlobalLeftMouseUp = true;
           break;

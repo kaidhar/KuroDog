@@ -8,7 +8,7 @@ import {
 import { catAudio } from './audio';
 import { AgentCompanionController, type AgentCompanionEvent } from './agentCompanion';
 import { applyPetInteraction, type PetInteractionEvent } from './petInteraction';
-import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
+import { DEFAULT_BUILTIN_CATS, DEFAULT_PET_ID, type CatSkinConfig } from './catSkins';
 import { isKeyboardLayoutId, normalizeKeyboardLayout, type KeyboardLayoutId } from './keyboardLayout';
 import type { CollarColorId, KuroCatEngine3D } from './catEngine3d';
 import type { GamepadInputState } from './keyboard3d';
@@ -168,7 +168,7 @@ let catList: CatSkinConfig[] = [...DEFAULT_BUILTIN_CATS];
 let currentSettings: ObsAppSettings = {
   scale: 1,
   showKeyBubbles: true,
-  catBreed: 'black',
+  catBreed: DEFAULT_PET_ID,
   keyboardLayout: '65',
   keyboardOrientation: 'cat',
   tailKeyMode: 'smart',
@@ -234,13 +234,13 @@ async function persistLiveChromaColor(nextColor: LiveChromaColor): Promise<void>
       applyState();
     }
   } catch (err) {
-    console.warn('[KuroCat Live] Failed to persist chroma color:', err);
+    console.warn('[KuroDog Live] Failed to persist chroma color:', err);
   }
 }
 
 function setupLiveModeUI(): void {
   if (!isLiveMode) return;
-  document.title = 'KuroCat Live';
+  document.title = 'KuroDog Live';
   document.body.classList.add('live-mode');
   liveToolbarEl?.classList.remove('hidden');
 
@@ -399,7 +399,7 @@ function syncObs3D(
 }
 
 function applyState(): void {
-  const breedId = overrideBreed || currentSettings.catBreed || 'black';
+  const breedId = overrideBreed || currentSettings.catBreed || DEFAULT_PET_ID;
   const activeCat = catList.find((c) => c.id === breedId) ?? catList[0];
   const layout: KeyboardLayoutId =
     overrideLayout || normalizeKeyboardLayout(currentSettings.keyboardLayout);
@@ -429,7 +429,7 @@ function applyState(): void {
 
   syncChromaAppearance();
   engine.showKeyBubbles = showBubbles;
-  const nextObsId = activeCat?.id || 'black';
+  const nextObsId = activeCat?.id || DEFAULT_PET_ID;
   const prevObsId = appliedObsCatId;
   const prevObsSkin = appliedObsCatSkin;
   const obsBreedChanged = prevObsId !== null && prevObsId !== nextObsId;
@@ -600,7 +600,7 @@ async function connectTauriLive(): Promise<void> {
         const prev = gamepadActive;
         gamepadActive = Boolean(p.active);
         if (gamepadActive !== prev) applyState();
-        const breedId = overrideBreed || currentSettings.catBreed || 'black';
+        const breedId = overrideBreed || currentSettings.catBreed || DEFAULT_PET_ID;
         const activeCat = catList.find((c) => c.id === breedId) ?? catList[0];
         if (computeObsGamepadOn(activeCat)) {
           if (active3d && engine3d) engine3d.onGamepadState(p);
@@ -621,7 +621,7 @@ async function connectTauriLive(): Promise<void> {
     ]);
   } catch (err) {
     resolveTauriInit();
-    console.warn('[KuroCat Live] Failed to attach Tauri IPC:', err);
+    console.warn('[KuroDog Live] Failed to attach Tauri IPC:', err);
   }
 }
 
@@ -746,7 +746,7 @@ function connectStream(): void {
       const prev = gamepadActive;
       gamepadActive = Boolean(parsed?.active);
       if (gamepadActive !== prev) applyState();
-      const breedId = overrideBreed || currentSettings.catBreed || 'black';
+      const breedId = overrideBreed || currentSettings.catBreed || DEFAULT_PET_ID;
       const activeCat = catList.find((c) => c.id === breedId) ?? catList[0];
       if (computeObsGamepadOn(activeCat)) {
         if (active3d && engine3d) engine3d.onGamepadState(parsed);

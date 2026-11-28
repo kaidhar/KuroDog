@@ -1,16 +1,16 @@
 [package]
-name = "kuro-cat-pet"
+name = "kuro-dog-pet"
 version = "5.1.5"
-description = "Cross-platform desktop cat typing & mouse companion for Windows and macOS"
+description = "KuroDog: desktop dog that types along with your keyboard (fork of KuroCat)"
 authors = ["Kevin Hao"]
 edition = "2021"
 
 [lib]
-name = "kuro_cat_pet_lib"
+name = "kuro_dog_pet_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
-name = "KuroCat"
+name = "KuroDog"
 path = "src/main.rs"
 
 [features]
