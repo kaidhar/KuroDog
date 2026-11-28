@@ -7,6 +7,7 @@ import {
   formatBubbleForVk,
   resolveKeyByVk,
 } from './keyboardLayout';
+import { getActiveLocale } from './i18n';
 import { macbookFinishes } from './macbookFinish';
 import { paintMacBookLegend } from './macbookLegend';
 import {
@@ -1633,6 +1634,7 @@ export class KuroCatEngine {
     const resolved = this.resolveAppearance(breedId, skin);
     this.catBreed = resolved.breed;
     this.customSkin = resolved.customSkin;
+    catAudio.setDogVoice(resolved.customSkin?.species === 'dog');
     if (resolved.breed === 'dafeiyu') {
       catAudio.setPurrIntensity(0);
       if (this.treatActive) {
@@ -5174,6 +5176,33 @@ export class KuroCatEngine {
     let restEndX = startX + 70 + gentleDrift * 0.35 + tailFlick * 0.4;
     let restEndY = startY - 35 + gentleDrift + tailFlick + curiousTwitch;
 
+    const dogSkin = this.customSkin && this.customSkin.species === 'dog' ? this.customSkin : null;
+    if (dogSkin) {
+      // Dogs wag: a quick side-to-side swing that grows with typing energy and petting.
+      const excite = Math.min(
+        1,
+        this.typingEnergy * 0.9 + Math.max(this.squintAmount, this.chinAmount) * 0.8 + this.treatBlissAmt,
+      );
+      const wag = Math.sin(this.elapsed * (9 + excite * 9)) * (2.4 + excite * 8.5) * (1 - this.sleepAmount);
+      if (dogSkin.tailCurl) {
+        // Curled sickle tail (Indie / pariah): rises off the hip and curls back over the rump.
+        restCp1X = startX + 26;
+        restCp1Y = startY - 8 + gentleDrift * 0.2;
+        restCp2X = startX + 48 + wag * 0.35;
+        restCp2Y = startY - 62 + gentleDrift * 0.3;
+        restEndX = startX + 12 + wag + tailFlick * 0.3;
+        restEndY = startY - 60 + gentleDrift * 0.5 + tailFlick * 0.5 + curiousTwitch * 0.5;
+      } else {
+        // Happy raised dog tail, angled up and out from the hip
+        restCp1X = startX + 24;
+        restCp1Y = startY - 4 + gentleDrift * 0.2;
+        restCp2X = startX + 40 + wag * 0.45;
+        restCp2Y = startY - 28 + gentleDrift * 0.3;
+        restEndX = startX + 50 + wag + tailFlick * 0.4;
+        restEndY = startY - 56 + gentleDrift * 0.5 + tailFlick * 0.6 + curiousTwitch * 0.5 + Math.abs(wag) * 0.2;
+      }
+    }
+
     // Sleepy cozy curl: tucks low and forward beside the cat's hip
     if (this.sleepAmount > 0.01) {
       const sl = this.sleepAmount;
@@ -5340,15 +5369,42 @@ export class KuroCatEngine {
         ctx.shadowBlur = 0; /* perf: no per-frame blur */
       }
 
-      const tailGrad = ctx.createLinearGradient(startX, startY, endX, endY);
-      tailGrad.addColorStop(0.0, s.tailColor);
-      tailGrad.addColorStop(1.0, s.tailTipColor);
-      ctx.strokeStyle = tailGrad;
-      ctx.lineWidth = tailW;
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
-      ctx.stroke();
+      const splitTip = s.species === 'dog' && !s.tailFluffy && s.tailTipColor !== s.tailColor;
+      if (splitTip) {
+        // Solid tail with a distinct tip (e.g. the Indie's white tail tip), split with de Casteljau.
+        ctx.strokeStyle = s.tailColor;
+        ctx.lineWidth = tailW;
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+        ctx.stroke();
+        const t0 = 0.8;
+        const lerp = (a: number, b: number) => a + (b - a) * t0;
+        const ax = lerp(startX, cp1X), ay = lerp(startY, cp1Y);
+        const bx = lerp(cp1X, cp2X), by = lerp(cp1Y, cp2Y);
+        const cx2 = lerp(cp2X, endX), cy2 = lerp(cp2Y, endY);
+        const abx = lerp(ax, bx), aby = lerp(ay, by);
+        const bcx = lerp(bx, cx2), bcy = lerp(by, cy2);
+        const px = lerp(abx, bcx), py = lerp(aby, bcy);
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        ctx.strokeStyle = s.tailTipColor;
+        ctx.lineWidth = tailW - 0.6;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.bezierCurveTo(bcx, bcy, cx2, cy2, endX, endY);
+        ctx.stroke();
+      } else {
+        const tailGrad = ctx.createLinearGradient(startX, startY, endX, endY);
+        tailGrad.addColorStop(0.0, s.tailColor);
+        tailGrad.addColorStop(1.0, s.tailTipColor);
+        ctx.strokeStyle = tailGrad;
+        ctx.lineWidth = tailW;
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.bezierCurveTo(cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+        ctx.stroke();
+      }
 
       if (s.tailFluffy) {
         ctx.fillStyle = s.tailTipColor;
@@ -6090,7 +6146,14 @@ export class KuroCatEngine {
   }
 
   /** Expressive kitten yawn (with pink tongue) or angry "老吴~" pure-red feline rounded-triangle yowl mouth (no tongue)! */
-  private drawYawnOrLickMouth(ctx: CanvasRenderingContext2D, cx: number, rimColor: string): void {
+  private drawYawnOrLickMouth(ctx: CanvasRenderingContext2D, cx: number, rimColor: string, dy = 0): void {
+    if (dy !== 0) {
+      ctx.save();
+      ctx.translate(0, dy);
+      this.drawYawnOrLickMouth(ctx, cx, rimColor, 0);
+      ctx.restore();
+      return;
+    }
     const mouthOpen = Math.max(this.yawnAmount, this.tailYowlAmount);
     if (mouthOpen > 0.04) {
       const y = Math.min(1, mouthOpen);
@@ -7578,7 +7641,12 @@ export class KuroCatEngine {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       const dots = performance.now() - this.privacyTypingAt < 350 ? ' • • •' : '';
-      const label = this.catBreed === 'dafeiyu' ? '🔒 非礼勿视 · 已隐藏按键' : '🔒 密码输入中 · 已隐藏按键';
+      const zhLabel = getActiveLocale().startsWith('zh');
+      const label = !zhLabel
+        ? '🔒 Password typing · keys hidden'
+        : this.catBreed === 'dafeiyu'
+          ? '🔒 非礼勿视 · 已隐藏按键'
+          : '🔒 密码输入中 · 已隐藏按键';
       ctx.fillText(label + dots, 0, 0);
       ctx.restore();
     }
@@ -8442,7 +8510,13 @@ export class KuroCatEngine {
       }
     }
 
-    if (s.bellyBibColor) {
+    if (s.bellyBibColor && s.species === 'dog') {
+      const chestSp = this.spinePoint(0.64, breath);
+      ctx.fillStyle = s.bellyBibColor;
+      ctx.beginPath();
+      ctx.ellipse(chestSp.x + purrShift, chestSp.y, 34, 80, torsoTilt, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (s.bellyBibColor) {
       ctx.fillStyle = s.bellyBibColor;
       ctx.beginPath();
       ctx.ellipse(bibSp.x + purrShift, bibSp.y, 36, 62, torsoTilt, 0, Math.PI * 2);
@@ -8653,22 +8727,36 @@ export class KuroCatEngine {
 
     const earShape = contour.earShape;
     const earScale = contour.earScale;
-    const earMountX =
-      (33 * (0.45 + 0.55 * hwScale) +
-        jawSq * 5.0 +
-        (earShape === 'floppy' ? 6.5 : earShape === 'folded' ? 3.5 : 0)) *
-      contour.earSpacing;
-    const earMountY =
-      -28 -
-      jawSq * 2.5 -
-      (isOval ? 3.5 : 0) +
-      (earShape === 'floppy' ? 11.5 : earShape === 'folded' ? 5.5 : 0);
+    const isDog = s.species === 'dog';
+    const dogFloppy = isDog && earShape === 'floppy';
+    const earMountX = dogFloppy
+      ? (40 * (0.45 + 0.55 * hwScale) + jawSq * 5.0) * contour.earSpacing
+      : (33 * (0.45 + 0.55 * hwScale) +
+          jawSq * 5.0 +
+          (earShape === 'floppy' ? 6.5 : earShape === 'folded' ? 3.5 : 0)) *
+        contour.earSpacing;
+    const earMountY = dogFloppy
+      ? -27 - jawSq * 2.5 - (isOval ? 3.5 : 0)
+      : -28 -
+        jawSq * 2.5 -
+        (isOval ? 3.5 : 0) +
+        (earShape === 'floppy' ? 11.5 : earShape === 'folded' ? 5.5 : 0);
 
     const drawCustomEar = (sideSign: -1 | 1, twitch: number) => {
       ctx.save();
       ctx.translate(sideSign * (earMountX + airplaneSpread) + this.faceTurnX * 0.18, earMountY + airplaneDrop);
       const baseEarRot =
-        earShape === 'wide' ? 0.28 : earShape === 'folded' ? 0.34 : earShape === 'floppy' ? 0.14 : 0.08;
+        earShape === 'wide'
+          ? 0.28
+          : earShape === 'folded'
+            ? 0.34
+            : earShape === 'floppy'
+              ? dogFloppy
+                ? 0.06
+                : 0.14
+              : earShape === 'tipped'
+                ? 0.2
+                : 0.08;
       ctx.rotate(sideSign * (baseEarRot + contour.earTilt - earPerk + twitch));
       ctx.scale(earScale, earScale);
 
@@ -8704,6 +8792,21 @@ export class KuroCatEngine {
           ctx.bezierCurveTo(sideSign * 23, 1, sideSign * 24, 15, sideSign * 13, 19);
           ctx.bezierCurveTo(sideSign * 4, 21, sideSign * -7, 15, sideSign * -15, 7);
           if (!strokeOnly) ctx.closePath();
+        } else if (earShape === 'tipped') {
+          // Semi-erect dog ear (Indie / pariah): tall triangular base, tip folds forward (flap drawn below)
+          ctx.moveTo(sideSign * 18, 18);
+          ctx.bezierCurveTo(sideSign * 19, 2, sideSign * 15, -14, sideSign * 10, -22);
+          ctx.quadraticCurveTo(sideSign * 0, -29, sideSign * -10, -21);
+          ctx.bezierCurveTo(sideSign * -15, -10, sideSign * -18, 2, sideSign * -19, 12);
+          if (!strokeOnly) ctx.closePath();
+        } else if (dogFloppy) {
+          // Dog drop ear (Golden / Labrador): hangs from the top corner of the head down past the cheek
+          ctx.moveTo(sideSign * -9, -4);
+          ctx.bezierCurveTo(sideSign * -4, -11, sideSign * 12, -12, sideSign * 19, -2);
+          ctx.bezierCurveTo(sideSign * 27, 10, sideSign * 26, 36, sideSign * 17, 47);
+          ctx.bezierCurveTo(sideSign * 10, 54, sideSign * -1, 52, sideSign * -3, 40);
+          ctx.bezierCurveTo(sideSign * -5, 26, sideSign * -11, 8, sideSign * -9, -4);
+          if (!strokeOnly) ctx.closePath();
         } else if (earShape === 'floppy') {
           // Puppy / lop-bunny soft plush drooping side ear
           ctx.moveTo(sideSign * -10, -4);
@@ -8725,9 +8828,9 @@ export class KuroCatEngine {
           : s.earOuterColor;
       const earGrad = ctx.createLinearGradient(
         0,
-        earShape === 'tall' ? -37 : earShape === 'floppy' ? -10 : -23,
+        earShape === 'tall' ? -37 : earShape === 'tipped' ? -29 : earShape === 'floppy' ? -10 : -23,
         0,
-        earShape === 'floppy' ? 46 : 18,
+        earShape === 'floppy' ? (dogFloppy ? 52 : 46) : 18,
       );
       earGrad.addColorStop(0.0, s.earTipColor || baseEarCol);
       earGrad.addColorStop(1.0, baseEarCol);
@@ -8770,6 +8873,10 @@ export class KuroCatEngine {
           ctx.bezierCurveTo(sideSign * -3, -7, sideSign * -7, -1, sideSign * -7, 5);
         } else if (earShape === 'floppy') {
           ctx.ellipse(sideSign * 4, 22, 6.2, 13.5, sideSign * -0.1, 0, Math.PI * 2);
+        } else if (earShape === 'tipped') {
+          ctx.moveTo(sideSign * 10, 12);
+          ctx.bezierCurveTo(sideSign * 11, 0, sideSign * 8, -12, sideSign * 2, -17);
+          ctx.bezierCurveTo(sideSign * -5, -12, sideSign * -10, 0, sideSign * -11, 10);
         } else {
           ctx.moveTo(sideSign * 11, 10);
           ctx.bezierCurveTo(sideSign * 11, -3, sideSign * 7, -13, sideSign * 2, -11);
@@ -8779,7 +8886,25 @@ export class KuroCatEngine {
         ctx.fill();
       }
 
-      if (s.earTuftColor && earShape !== 'folded' && earShape !== 'floppy') {
+      if (earShape === 'tipped') {
+        // Folded-forward ear tip: the back of the ear flops over the top, darker than the front.
+        ctx.fillStyle = s.earTipColor || s.earOuterColor;
+        ctx.beginPath();
+        ctx.moveTo(sideSign * -11, -21);
+        ctx.quadraticCurveTo(sideSign * 0, -28.5, sideSign * 11, -22);
+        ctx.quadraticCurveTo(sideSign * 11, -12, sideSign * 6, -6);
+        ctx.quadraticCurveTo(sideSign * -4, -12, sideSign * -11, -21);
+        ctx.closePath();
+        ctx.fill();
+        if (s.outlineColor) {
+          ctx.strokeStyle = s.outlineColor;
+          ctx.lineWidth = 1.5 / Math.max(0.7, earScale);
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+        }
+      }
+
+      if (s.earTuftColor && earShape !== 'folded' && earShape !== 'floppy' && earShape !== 'tipped') {
         ctx.strokeStyle = s.earTuftColor;
         ctx.lineWidth = 1.5;
         ctx.lineCap = 'round';
@@ -8838,7 +8963,9 @@ export class KuroCatEngine {
     const customNoseWiggleY = -1.4 * this.boopCrossEye - 1.3 * Math.max(this.yawnAmount, this.tailYowlAmount * 0.85);
     const noseBaseY = 11.4 + contour.noseOffsetY * 7.0 + customNoseWiggleY;
     const nScale = contour.noseScale;
-    if (s.noseColor && contour.noseShape !== 'none') {
+    if (isDog) {
+      this.drawDogMuzzle(ctx, s, wShift, customNoseWiggleY, customMouthOpen);
+    } else if (s.noseColor && contour.noseShape !== 'none') {
       ctx.save();
       ctx.translate(wShift, noseBaseY);
       ctx.scale(nScale, nScale);
@@ -8875,7 +9002,7 @@ export class KuroCatEngine {
     // Mouth (supports w / smile / flat / open / blep / none + mouthScale + mouthOffsetY)
     const mouthBaseY = 16.6 + contour.mouthOffsetY * 7.0;
     const mScale = contour.mouthScale;
-    if (s.mouthColor && contour.mouthShape !== 'none' && customMouthOpen < 0.25) {
+    if (!isDog && s.mouthColor && contour.mouthShape !== 'none' && customMouthOpen < 0.25) {
       ctx.save();
       ctx.globalAlpha = 1 - customMouthOpen / 0.25;
       ctx.translate(wShift, mouthBaseY);
@@ -8922,7 +9049,7 @@ export class KuroCatEngine {
       }
       ctx.restore();
     }
-    this.drawYawnOrLickMouth(ctx, wShift, s.mouthColor || s.outlineColor || '#3a232b');
+    this.drawYawnOrLickMouth(ctx, wShift, s.mouthColor || s.outlineColor || '#3a232b', isDog ? 3.2 : 0);
 
     // Whiskers (whiskerLength = 0 cleanly hides whiskers for non-cat animals!)
     if (contour.whiskerLength > 0.01) {
@@ -8950,6 +9077,170 @@ export class KuroCatEngine {
     this.drawHeadphonesFront(ctx);
 
     ctx.restore();
+    ctx.restore();
+  }
+
+  /**
+   * Dog face (species 'dog'): a rounded muzzle below the eyes carrying a big dog nose, the
+   * philtrum line and a dog mouth ('open' = happy pant with tongue out, 'blep' = tongue tip,
+   * 'smile' / 'flat' = closed). Drawn in head space, centred on cx.
+   */
+  private drawDogMuzzle(
+    ctx: CanvasRenderingContext2D,
+    s: ResolvedSkin,
+    cx: number,
+    noseWiggleY: number,
+    mouthOpen: number,
+  ): void {
+    const contour = s.contour;
+    const ms = contour.muzzleScale;
+    const muzzleCx = cx * 1.08;
+    const muzzleCy = 17.5 + contour.noseOffsetY * 5.0;
+    const rx = 25.5 * ms;
+    const ry = 16.5 * ms;
+    const outline = s.outlineColor || 'rgba(40, 28, 20, 0.6)';
+
+    // Soft chin shadow under the snout so it reads as sticking out of the face
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = '#2a1a10';
+    ctx.beginPath();
+    ctx.ellipse(muzzleCx, muzzleCy + ry * 0.62, rx * 0.84, ry * 0.5, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.restore();
+
+    // Muzzle: bean shape, a little wider at the bottom
+    ctx.save();
+    ctx.fillStyle = s.muzzleColor || s.furColor;
+    ctx.beginPath();
+    ctx.moveTo(muzzleCx, muzzleCy - ry);
+    ctx.bezierCurveTo(muzzleCx + rx * 0.62, muzzleCy - ry, muzzleCx + rx, muzzleCy - ry * 0.32, muzzleCx + rx, muzzleCy + ry * 0.16);
+    ctx.bezierCurveTo(muzzleCx + rx, muzzleCy + ry * 0.78, muzzleCx + rx * 0.5, muzzleCy + ry, muzzleCx, muzzleCy + ry);
+    ctx.bezierCurveTo(muzzleCx - rx * 0.5, muzzleCy + ry, muzzleCx - rx, muzzleCy + ry * 0.78, muzzleCx - rx, muzzleCy + ry * 0.16);
+    ctx.bezierCurveTo(muzzleCx - rx, muzzleCy - ry * 0.32, muzzleCx - rx * 0.62, muzzleCy - ry, muzzleCx, muzzleCy - ry);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalAlpha = 0.38;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Big dog nose: rounded inverted trapezoid with a wet highlight
+    const ns = contour.noseScale * ms;
+    const noseCx = muzzleCx;
+    const noseCy = muzzleCy - ry * 0.46 + noseWiggleY;
+    if (s.noseColor && contour.noseShape !== 'none') {
+      ctx.save();
+      ctx.translate(noseCx, noseCy);
+      ctx.scale(ns, ns);
+      const w = contour.noseShape === 'small' ? 5.6 : contour.noseShape === 'wide' ? 9.4 : 8.0;
+      ctx.fillStyle = s.noseColor;
+      ctx.beginPath();
+      ctx.moveTo(-w, -2.6);
+      ctx.bezierCurveTo(-w, -5.6, w, -5.6, w, -2.6);
+      ctx.bezierCurveTo(w, 0.6, w * 0.38, 4.6, 0, 4.8);
+      ctx.bezierCurveTo(-w * 0.38, 4.6, -w, 0.6, -w, -2.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(-w * 0.36, -2.6, w * 0.26, 1.15, -0.12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (!s.mouthColor || contour.mouthShape === 'none' || mouthOpen >= 0.25) return;
+    const mScale = contour.mouthScale * ms;
+    const philTop = noseCy + 4.4 * ns;
+    const mouthY = muzzleCy + ry * 0.26 + contour.mouthOffsetY * 5.0;
+    const halfW = 9.6 * mScale;
+    ctx.save();
+    ctx.globalAlpha = 1 - mouthOpen / 0.25;
+    ctx.strokeStyle = s.mouthColor;
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (contour.mouthShape === 'open') {
+      // Happy pant: open smile with the tongue hanging out
+      const top = mouthY - 1.0;
+      const depth = 9.5 * mScale;
+      ctx.beginPath();
+      ctx.moveTo(muzzleCx - halfW, top - 2.2);
+      ctx.quadraticCurveTo(muzzleCx, top + 1.6, muzzleCx + halfW, top - 2.2);
+      ctx.bezierCurveTo(muzzleCx + halfW * 0.9, top + depth, muzzleCx - halfW * 0.9, top + depth, muzzleCx - halfW, top - 2.2);
+      ctx.closePath();
+      ctx.fillStyle = '#7a2630';
+      ctx.fill();
+      // Tongue
+      const tw = 5.6 * mScale;
+      const tTop = top + depth * 0.32;
+      const tLen = 11.5 * mScale;
+      ctx.fillStyle = '#f58fa0';
+      ctx.beginPath();
+      ctx.moveTo(muzzleCx - tw, tTop);
+      ctx.bezierCurveTo(muzzleCx - tw * 1.05, tTop + tLen, muzzleCx + tw * 1.05, tTop + tLen, muzzleCx + tw, tTop);
+      ctx.closePath();
+      ctx.fill();
+      ctx.save();
+      ctx.strokeStyle = '#d4607a';
+      ctx.lineWidth = 1.0;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(muzzleCx, tTop + 1.2);
+      ctx.lineTo(muzzleCx, tTop + tLen * 0.55);
+      ctx.stroke();
+      ctx.restore();
+      // Lower lip line, then philtrum and upper lips on top
+      ctx.beginPath();
+      ctx.moveTo(muzzleCx - halfW, top - 2.2);
+      ctx.bezierCurveTo(muzzleCx - halfW * 0.9, top + depth, muzzleCx + halfW * 0.9, top + depth, muzzleCx + halfW, top - 2.2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(muzzleCx, philTop);
+      ctx.lineTo(muzzleCx, top + 0.2);
+      ctx.moveTo(muzzleCx - halfW - 1.2, top - 3.0);
+      ctx.quadraticCurveTo(muzzleCx - halfW * 0.5, top + 1.2, muzzleCx, top + 0.2);
+      ctx.quadraticCurveTo(muzzleCx + halfW * 0.5, top + 1.2, muzzleCx + halfW + 1.2, top - 3.0);
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    if (contour.mouthShape === 'blep') {
+      const tw = 3.6 * mScale;
+      ctx.save();
+      ctx.fillStyle = '#f58fa0';
+      ctx.beginPath();
+      ctx.moveTo(muzzleCx - tw, mouthY + 0.8);
+      ctx.bezierCurveTo(muzzleCx - tw * 1.1, mouthY + 8.4 * mScale, muzzleCx + tw * 1.1, mouthY + 8.4 * mScale, muzzleCx + tw, mouthY + 0.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#d4607a';
+      ctx.lineWidth = 0.95;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(muzzleCx, mouthY + 2.2);
+      ctx.lineTo(muzzleCx, mouthY + 5.0 * mScale);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Philtrum + curved dog smile
+    ctx.beginPath();
+    ctx.moveTo(muzzleCx, philTop);
+    ctx.lineTo(muzzleCx, mouthY);
+    if (contour.mouthShape === 'flat') {
+      ctx.moveTo(muzzleCx - halfW, mouthY + 1.2);
+      ctx.quadraticCurveTo(muzzleCx - halfW * 0.5, mouthY + 2.0, muzzleCx, mouthY);
+      ctx.quadraticCurveTo(muzzleCx + halfW * 0.5, mouthY + 2.0, muzzleCx + halfW, mouthY + 1.2);
+    } else {
+      ctx.moveTo(muzzleCx - halfW, mouthY - 2.6);
+      ctx.quadraticCurveTo(muzzleCx - halfW * 0.55, mouthY + 3.4, muzzleCx, mouthY);
+      ctx.quadraticCurveTo(muzzleCx + halfW * 0.55, mouthY + 3.4, muzzleCx + halfW, mouthY - 2.6);
+    }
+    ctx.stroke();
     ctx.restore();
   }
 
