@@ -495,11 +495,18 @@ function makePrivacyTexture(): THREE.CanvasTexture {
   pg.strokeStyle = 'rgba(244, 114, 182, 0.65)';
   pg.lineWidth = 6;
   pg.strokeRect(6, 6, 500, 148);
-  pg.font = 'bold 34px "Segoe UI", "PingFang SC", sans-serif';
+  const label = zh ? '🔒 密码防偷窥 · 已隐藏按键' : '🔒 Password typing · keys hidden';
+  // Shrink the font until the label fits well inside the panel (longer translations overflowed)
+  let fontPx = 34;
+  pg.font = `bold ${fontPx}px "Segoe UI", "PingFang SC", sans-serif`;
+  while (fontPx > 18 && pg.measureText(label).width > 420) {
+    fontPx -= 1;
+    pg.font = `bold ${fontPx}px "Segoe UI", "PingFang SC", sans-serif`;
+  }
   pg.fillStyle = '#fbcfe8';
   pg.textAlign = 'center';
   pg.textBaseline = 'middle';
-  pg.fillText(zh ? '🔒 密码防偷窥 · 已隐藏按键' : '🔒 Password typing · keys hidden', 256, 80);
+  pg.fillText(label, 256, 80);
   const pTex = new THREE.CanvasTexture(pCanvas);
   pTex.colorSpace = THREE.SRGBColorSpace;
   miscTextureCache.set(cacheKey, pTex);
