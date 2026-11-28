@@ -447,7 +447,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         furStrand: isDog ? (fluffy ? 1 : 0.5) : 0,
         maskFade:
           isDog && dogMuzzle && new THREE.Color(dogMuzzle).getHSL({ h: 0, s: 0, l: 0 }).l < c.getHSL({ h: 0, s: 0, l: 0 }).l - 0.15
-            ? 0.6
+            ? 0.9
             : 0,
       };
   }
@@ -674,7 +674,7 @@ export class FurShaderSystem {
           // Dog snout: muzzle colour, a touch darker toward the chin underside; a dark mask
           // (uMaskFade > 0) fades into the coat colour up the bridge of the nose
           col = uMuzzleCol * mix(0.9, 1.0, smoothstep(-0.7, 0.2, vRest.y));
-          col = mix(col, uFur, uMaskFade * smoothstep(0.15, 0.95, vRest.y) * smoothstep(-0.2, 0.6, vRest.z));
+          col = mix(col, uFur, uMaskFade * smoothstep(-0.1, 0.75, vRest.y) * smoothstep(-0.35, 0.5, vRest.z));
         #endif
         vec3 p = vRest;
         float light = 0.0, dark = 0.0, inner = 0.0, point = 0.0;
@@ -933,6 +933,12 @@ export class FurShaderSystem {
           vec2 fq = vec2(p.x * 9.0 + p.z * 6.0, p.y * 4.5 + p.z * 2.0);
           float clump = vnoise(fq) * 0.65 + vnoise(fq * 2.3 + 7.1) * 0.35;
           col *= 1.0 + uFurStrand * 0.09 * (clump - 0.5);
+          // Short-coat hair streaks: fine noise stretched along the body, so the coat isn't flat vinyl
+          float hair = vnoise(vec2(p.x * 38.0 + p.z * 21.0, p.y * 11.0));
+          col *= 1.0 + uFurStrand * 0.08 * (hair - 0.5);
+          // Counter-shading like a real coat: a slightly deeper saddle on top/back, lighter underneath
+          float upN = normalize(vNormal).y;
+          col *= mix(1.04, 0.9, smoothstep(0.25, 0.95, upN) * uFurStrand);
         }
 
         // Designer-vinyl / soft matte-velvet 3D studio lighting (inspired by KuroCat app icon — ZERO KeyCat white outline!)
@@ -970,8 +976,13 @@ export class FurShaderSystem {
           float shadeMul = mix(0.84, 1.08, smoothstep(0.12, 0.92, wrap));
           col *= mix(1.0, shadeMul * baseAO, uShade);
           col += vec3(0.036, 0.032, 0.028) * max(0.0, keyLit) * uShade * 0.45;
-          // Gentle warm-cool grazing edge softness
-          col *= 1.0 - uShade * 0.14 * pow(1.0 - ndv, 2.2);
+          if (uFurStrand > 0.001) {
+            // Dog: soft warm rim light so the silhouette stays readable on dark desktops
+            col += vec3(1.0, 0.86, 0.68) * pow(1.0 - ndv, 3.2) * 0.13 * uShade;
+          } else {
+            // Gentle warm-cool grazing edge softness
+            col *= 1.0 - uShade * 0.14 * pow(1.0 - ndv, 2.2);
+          }
         }
 
         gl_FragColor = vec4(col, 1.0);
