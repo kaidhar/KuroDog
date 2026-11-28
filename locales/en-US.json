@@ -165,14 +165,14 @@
     "update_ready": "Update v{ver}",
     "checking_short": "Checking...",
     "quit": "Quit",
-    "section_treat": "Dog Biscuit",
-    "treat_feed_btn": "🦴 Give a Biscuit",
+    "section_treat": "Chew Stick",
+    "treat_feed_btn": "🦴 Give a Chew Stick",
     "treat_feeding_btn": "✋ Feeding Now",
     "treat_fed_count": "{count} given",
-    "treat_flavor_tuna": "Tuna",
-    "treat_flavor_chicken": "Chicken",
-    "treat_flavor_salmon": "Salmon",
-    "treat_flavor_bonito": "Bonito"
+    "treat_flavor_tuna": "Chicken Jerky",
+    "treat_flavor_chicken": "Lamb",
+    "treat_flavor_salmon": "Peanut Butter",
+    "treat_flavor_bonito": "Sweet Potato"
   },
   "breeds": {
     "golden-retriever": "Golden Retriever",
@@ -194,7 +194,7 @@
     "btn_admin": "Run as Admin",
     "game_admin_hint": "Game runs as Admin · elevate to sync keys",
     "treat_hint_track": "Hold left click at the mouth to feed · Right-click/Esc to stop",
-    "treat_hint_licking": "Munching happily {pct}% 😋",
+    "treat_hint_licking": "Chewing happily {pct}% 😋",
     "treat_hint_impatient": "💢 Don't tease! Hold left click",
     "treat_hint_afterglow": "✨ All gone! So happy 💛"
   },
@@ -268,6 +268,6 @@
     "interact_menu": "Companion",
     "system_menu": "Preferences",
     "quit": "Quit KuroDog",
-    "feed_treat": "🦴 Give a Biscuit"
+    "feed_treat": "🦴 Give a Chew Stick"
   }
 }

@@ -165,14 +165,14 @@
     "update_ready": "Обновить v{ver}",
     "checking_short": "Проверка...",
     "quit": "Выход",
-    "section_treat": "Собачье печенье",
-    "treat_feed_btn": "🦴 Дать печенье",
+    "section_treat": "Жевательная палочка",
+    "treat_feed_btn": "🦴 Дать палочку",
     "treat_feeding_btn": "✋ Кормим сейчас",
     "treat_fed_count": "Съедено: {count}",
-    "treat_flavor_tuna": "Тунец",
-    "treat_flavor_chicken": "Курица",
-    "treat_flavor_salmon": "Лосось",
-    "treat_flavor_bonito": "Бонито"
+    "treat_flavor_tuna": "Вяленая курица",
+    "treat_flavor_chicken": "Ягнёнок",
+    "treat_flavor_salmon": "Арахисовая паста",
+    "treat_flavor_bonito": "Батат"
   },
   "breeds": {
     "golden-retriever": "Золотистый ретривер",
@@ -194,7 +194,7 @@
     "btn_admin": "От админа",
     "game_admin_hint": "Игра запущена от админа · повысьте права для синхронизации",
     "treat_hint_track": "Зажмите ЛКМ у мордочки · ПКМ/Esc — убрать",
-    "treat_hint_licking": "С удовольствием хрустит {pct}% 😋",
+    "treat_hint_licking": "С удовольствием грызёт {pct}% 😋",
     "treat_hint_impatient": "💢 Не дразни! Зажми ЛКМ",
     "treat_hint_afterglow": "✨ Всё съедено! Полный восторг 💛"
   },
@@ -268,6 +268,6 @@
     "interact_menu": "Компаньон",
     "system_menu": "Настройки",
     "quit": "Выйти из KuroDog",
-    "feed_treat": "🦴 Дать печенье"
+    "feed_treat": "🦴 Дать палочку"
   }
 }

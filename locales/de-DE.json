@@ -165,14 +165,14 @@
     "update_ready": "Update v{ver}",
     "checking_short": "Prüfe...",
     "quit": "Beenden",
-    "section_treat": "Hundekeks",
-    "treat_feed_btn": "🦴 Keks geben",
+    "section_treat": "Kaustange",
+    "treat_feed_btn": "🦴 Kaustange geben",
     "treat_feeding_btn": "✋ Füttert gerade",
     "treat_fed_count": "{count} gefüttert",
-    "treat_flavor_tuna": "Thunfisch",
-    "treat_flavor_chicken": "Huhn",
-    "treat_flavor_salmon": "Lachs",
-    "treat_flavor_bonito": "Bonito"
+    "treat_flavor_tuna": "Hähnchen-Jerky",
+    "treat_flavor_chicken": "Lamm",
+    "treat_flavor_salmon": "Erdnussbutter",
+    "treat_flavor_bonito": "Süßkartoffel"
   },
   "breeds": {
     "golden-retriever": "Golden Retriever",
@@ -194,7 +194,7 @@
     "btn_admin": "Als Admin",
     "game_admin_hint": "Spiel läuft als Admin · Rechte erhöhen für Tastensync",
     "treat_hint_track": "Am Maul gedrückt halten zum Füttern · Rechtsklick/Esc stopp",
-    "treat_hint_licking": "Knuspert genüsslich {pct}% 😋",
+    "treat_hint_licking": "Kaut genüsslich {pct}% 😋",
     "treat_hint_impatient": "💢 Nicht ärgern! Linke Maustaste halten",
     "treat_hint_afterglow": "✨ Alles aufgegessen! So glücklich 💛"
   },
@@ -268,6 +268,6 @@
     "interact_menu": "Begleiter",
     "system_menu": "Einstellungen",
     "quit": "KuroDog beenden",
-    "feed_treat": "🦴 Hundekeks geben"
+    "feed_treat": "🦴 Kaustange geben"
   }
 }

@@ -325,8 +325,7 @@ function renderTreatHud(st: TreatStatusSnapshot): void {
     } else if (st.phase === 'afterglow') {
       treatHudTextEl.textContent = compact ? '✨ 💛' : t('toast.treat_hint_afterglow');
     } else {
-      // The flavor specs still carry the cat-treat fish icon; KuroDog's treat is a dog biscuit.
-      treatHudTextEl.textContent = compact ? `🦴 ${pct}%` : t('toast.treat_hint_track');
+      treatHudTextEl.textContent = compact ? `${spec.icon} ${pct}%` : t('toast.treat_hint_track');
     }
   }
   treatHudPillEl.dataset.phase = st.phase;

@@ -165,14 +165,14 @@
     "update_ready": "升級 v{ver}",
     "checking_short": "偵測中...",
     "quit": "結束",
-    "section_treat": "狗狗餅乾",
-    "treat_feed_btn": "🦴 餵一塊餅乾",
+    "section_treat": "狗狗咬棒",
+    "treat_feed_btn": "🦴 餵一根咬棒",
     "treat_feeding_btn": "✋ 正在餵食中",
-    "treat_fed_count": "已餵 {count} 塊",
-    "treat_flavor_tuna": "鮪魚",
-    "treat_flavor_chicken": "鮮雞肉",
-    "treat_flavor_salmon": "鮭魚",
-    "treat_flavor_bonito": "海鹽鰹魚"
+    "treat_fed_count": "已餵 {count} 根",
+    "treat_flavor_tuna": "雞肉乾",
+    "treat_flavor_chicken": "羊肉",
+    "treat_flavor_salmon": "花生醬",
+    "treat_flavor_bonito": "地瓜"
   },
   "breeds": {
     "golden-retriever": "黃金獵犬",
@@ -194,7 +194,7 @@
     "btn_admin": "管理員重啟",
     "game_admin_hint": "遊戲以管理員執行，提權後可同步鍵鼠",
     "treat_hint_track": "移到嘴邊按住左鍵餵食 · 右鍵/Esc 收起",
-    "treat_hint_licking": "咔嚓咔嚓吃餅乾 {pct}% 😋",
+    "treat_hint_licking": "嘎吱嘎吱啃咬棒 {pct}% 😋",
     "treat_hint_impatient": "💢 別逗我啦！按住左鍵",
     "treat_hint_afterglow": "✨ 吃光光！超滿足 💛"
   },
@@ -268,6 +268,6 @@
     "interact_menu": "陪伴與互動",
     "system_menu": "偏好與系統",
     "quit": "結束 KuroDog",
-    "feed_treat": "🦴 餵一塊餅乾"
+    "feed_treat": "🦴 餵一根咬棒"
   }
 }

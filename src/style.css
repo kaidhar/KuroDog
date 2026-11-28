@@ -2404,7 +2404,7 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   gap: 4.5px;
 }
 
-/* KuroDog: the dog biscuit has no flavors, so the cat-treat flavor picker stays hidden. */
+/* KuroDog: one "give a chew stick" action; the flavor picker (still drawn with cat-treat fish) stays hidden. */
 .treat-flavor-grid.hidden {
   display: none !important;
 }

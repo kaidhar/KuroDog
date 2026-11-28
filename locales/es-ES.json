@@ -165,14 +165,14 @@
     "update_ready": "Actualizar v{ver}",
     "checking_short": "Comprobando...",
     "quit": "Salir",
-    "section_treat": "Galleta para perro",
-    "treat_feed_btn": "🦴 Dar una galleta",
+    "section_treat": "Barrita masticable",
+    "treat_feed_btn": "🦴 Dar una barrita",
     "treat_feeding_btn": "✋ Alimentando",
     "treat_fed_count": "{count} dados",
-    "treat_flavor_tuna": "Atún",
-    "treat_flavor_chicken": "Pollo",
-    "treat_flavor_salmon": "Salmón",
-    "treat_flavor_bonito": "Bonito"
+    "treat_flavor_tuna": "Jerky de pollo",
+    "treat_flavor_chicken": "Cordero",
+    "treat_flavor_salmon": "Crema de cacahuete",
+    "treat_flavor_bonito": "Boniato"
   },
   "breeds": {
     "golden-retriever": "Golden Retriever",
@@ -194,7 +194,7 @@
     "btn_admin": "Ejecutar admin",
     "game_admin_hint": "Juego en modo admin · eleva permisos para sincronizar",
     "treat_hint_track": "Mantén clic en su boca para darle · Clic der./Esc salir",
-    "treat_hint_licking": "Mordisqueando feliz {pct}% 😋",
+    "treat_hint_licking": "Masticando feliz {pct}% 😋",
     "treat_hint_impatient": "💢 ¡No me hagas esperar! Mantén clic izquierdo",
     "treat_hint_afterglow": "✨ ¡Se lo acabó todo! Qué feliz 💛"
   },
@@ -268,6 +268,6 @@
     "interact_menu": "Compañía",
     "system_menu": "Preferencias",
     "quit": "Salir de KuroDog",
-    "feed_treat": "🦴 Dar una galleta"
+    "feed_treat": "🦴 Dar una barrita"
   }
 }

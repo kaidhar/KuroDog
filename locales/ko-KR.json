@@ -165,14 +165,14 @@
     "update_ready": "v{ver} 업데이트",
     "checking_short": "확인 중...",
     "quit": "종료",
-    "section_treat": "강아지 비스킷",
-    "treat_feed_btn": "🦴 비스킷 주기",
+    "section_treat": "개껌 간식",
+    "treat_feed_btn": "🦴 개껌 주기",
     "treat_feeding_btn": "✋ 간식 주는 중",
     "treat_fed_count": "{count}개",
-    "treat_flavor_tuna": "참치",
-    "treat_flavor_chicken": "닭가슴살",
-    "treat_flavor_salmon": "연어",
-    "treat_flavor_bonito": "가다랑어"
+    "treat_flavor_tuna": "치킨 육포",
+    "treat_flavor_chicken": "양고기",
+    "treat_flavor_salmon": "땅콩버터",
+    "treat_flavor_bonito": "고구마"
   },
   "breeds": {
     "golden-retriever": "골든 리트리버",
@@ -194,7 +194,7 @@
     "btn_admin": "관리자 재시작",
     "game_admin_hint": "관리자 권한 게임 · 승격 후 키 동기화",
     "treat_hint_track": "입 가까이서 좌클릭 유지 · 우클릭/Esc 종료",
-    "treat_hint_licking": "오독오독 {pct}% 😋",
+    "treat_hint_licking": "냠냠 씹는 중 {pct}% 😋",
     "treat_hint_impatient": "💢 약 올리지 마요! 좌클릭 유지",
     "treat_hint_afterglow": "✨ 다 먹었어요! 대만족 💛"
   },
@@ -268,6 +268,6 @@
     "interact_menu": "동반 설정",
     "system_menu": "환경 설정",
     "quit": "KuroDog 종료",
-    "feed_treat": "🦴 비스킷 주기"
+    "feed_treat": "🦴 개껌 간식 주기"
   }
 }

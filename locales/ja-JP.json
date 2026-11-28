@@ -165,14 +165,14 @@
     "update_ready": "v{ver} に更新",
     "checking_short": "確認中...",
     "quit": "終了",
-    "section_treat": "わんこビスケット",
-    "treat_feed_btn": "🦴 ビスケットをあげる",
+    "section_treat": "わんこガム",
+    "treat_feed_btn": "🦴 ガムをあげる",
     "treat_feeding_btn": "✋ おやつ中",
-    "treat_fed_count": "{count} 枚",
-    "treat_flavor_tuna": "まぐろ",
-    "treat_flavor_chicken": "ささみ",
-    "treat_flavor_salmon": "サーモン",
-    "treat_flavor_bonito": "かつお"
+    "treat_fed_count": "{count} 本",
+    "treat_flavor_tuna": "チキンジャーキー",
+    "treat_flavor_chicken": "ラム",
+    "treat_flavor_salmon": "ピーナッツバター",
+    "treat_flavor_bonito": "さつまいも"
   },
   "breeds": {
     "golden-retriever": "ゴールデン・レトリバー",
@@ -194,7 +194,7 @@
     "btn_admin": "管理者で再起動",
     "game_admin_hint": "管理者実行中のゲーム · 昇格で入力同期",
     "treat_hint_track": "口元で左長押しで食べさせる・右クリック/Escで終了",
-    "treat_hint_licking": "ぽりぽり中 {pct}% 😋",
+    "treat_hint_licking": "かみかみ中 {pct}% 😋",
     "treat_hint_impatient": "💢 じらさないで！左長押し",
     "treat_hint_afterglow": "✨ 完食！大満足 💛"
   },
@@ -268,6 +268,6 @@
     "interact_menu": "反応・ガード",
     "system_menu": "環境設定",
     "quit": "KuroDog を終了",
-    "feed_treat": "🦴 ビスケットをあげる"
+    "feed_treat": "🦴 ガムをあげる"
   }
 }
