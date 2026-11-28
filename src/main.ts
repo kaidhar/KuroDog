@@ -325,7 +325,8 @@ function renderTreatHud(st: TreatStatusSnapshot): void {
     } else if (st.phase === 'afterglow') {
       treatHudTextEl.textContent = compact ? '✨ 💛' : t('toast.treat_hint_afterglow');
     } else {
-      treatHudTextEl.textContent = compact ? `${spec.icon} ${pct}%` : t('toast.treat_hint_track');
+      // The flavor specs still carry the cat-treat fish icon; KuroDog's treat is a dog biscuit.
+      treatHudTextEl.textContent = compact ? `🦴 ${pct}%` : t('toast.treat_hint_track');
     }
   }
   treatHudPillEl.dataset.phase = st.phase;
@@ -730,11 +731,11 @@ function formatBreedPillLabel(cat: CatSkinConfig): string {
   if (cat.emoji) {
     return displayName.startsWith(cat.emoji) ? displayName : `${cat.emoji} ${displayName}`;
   }
-  return `🐱 ${displayName}`;
+  return `🐶 ${displayName}`;
 }
 
 function formatHeaderCatName(cat: CatSkinConfig): string {
-  const emoji = cat.emoji || '🐱';
+  const emoji = cat.emoji || '🐶';
   const displayName = localizeBreedName(cat.id, cat.name, cat.builtin);
   const bareName =
     cat.emoji && displayName.startsWith(cat.emoji)

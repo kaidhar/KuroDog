@@ -350,11 +350,11 @@ function formatBreedPillLabel(cat: CatSkinConfig): string {
   if (cat.emoji) {
     return displayName.startsWith(cat.emoji) ? displayName : `${cat.emoji} ${displayName}`;
   }
-  return `🐱 ${displayName}`;
+  return `🐶 ${displayName}`;
 }
 
 function formatHeaderCatName(cat: CatSkinConfig): string {
-  const emoji = cat.emoji || '🐱';
+  const emoji = cat.emoji || '🐶';
   const displayName = localizeBreedName(cat.id, cat.name, cat.builtin);
   const bareName =
     cat.emoji && displayName.startsWith(cat.emoji)

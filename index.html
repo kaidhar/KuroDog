@@ -114,7 +114,7 @@
       </div>
       <div class="menu-sep"></div>
       <button class="menu-item" data-action="feed-treat" id="btn-legacy-feed-treat">
-        <span data-i18n="menu.treat_feed_btn">🐟 喂一根猫条</span>
+        <span data-i18n="menu.treat_feed_btn">🦴 喂一块饼干</span>
       </button>
       <button class="menu-item" data-action="toggle-privacy">
         <span data-i18n="menu.toggle_privacy">输密码自动闭眼防偷窥</span>
@@ -129,10 +129,11 @@
         <span class="menu-check" id="chk-lock"></span>
       </button>
       <button class="menu-item" data-action="toggle-sound">
-        <span data-i18n="menu.toggle_sound">摸头呼噜声</span>
+        <span data-i18n="menu.toggle_sound">宠物互动音效</span>
         <span class="menu-check" id="chk-sound">✓</span>
       </button>
-      <button class="menu-item" data-action="toggle-idle-purr">
+      <!-- Cat-only idle kneading purr: dogs never purr, so KuroDog keeps it hidden. -->
+      <button class="menu-item hidden" data-action="toggle-idle-purr">
         <span data-i18n="menu.toggle_idle_purr">待机踩奶呼噜声</span>
         <span class="menu-check" id="chk-idle-purr"></span>
       </button>
@@ -167,7 +168,7 @@
       </button>
       <button class="menu-item" data-action="copy-mcp" id="btn-copy-mcp">
         <span data-i18n="menu.copy_mcp">复制 MCP 配置</span>
-        <span class="menu-hint" id="mcp-copy-hint" data-i18n="menu.mcp_hint">AI 捏猫</span>
+        <span class="menu-hint" id="mcp-copy-hint" data-i18n="menu.mcp_hint">AI 定制宠物</span>
       </button>
       <button class="menu-item" data-action="copy-hooks" id="btn-copy-hooks">
         <span data-i18n="menu.copy_hooks">复制 AI 伴侣 Hook</span>
@@ -187,7 +188,7 @@
           <button class="kb-pill" data-finish="white" data-i18n="menu.kb_white">白色</button>
         </div>
         <div class="kb-pills">
-          <button class="kb-pill active" data-kborient="cat" data-i18n="menu.kb_cat">面向猫咪</button>
+          <button class="kb-pill active" data-kborient="cat" data-i18n="menu.kb_cat">面向狗狗</button>
           <button class="kb-pill" data-kborient="viewer" data-i18n="menu.kb_viewer">面向观众</button>
         </div>
         <div class="kb-pills hidden" data-pad-options>

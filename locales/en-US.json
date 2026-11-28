@@ -88,7 +88,7 @@
     "toggle_bubbles": "Floating Key Bubbles",
     "toggle_lock_windows": "Click-Through Lock (Hold Alt)",
     "toggle_lock_macos": "Click-Through Lock (Hold Option)",
-    "toggle_sound": "Head-Pet Purr (cat skins)",
+    "toggle_sound": "Pet Sound Effects",
     "toggle_idle_purr": "Idle Kneading Purr (cat skins)",
     "toggle_typing_sound": "Typing & Click Sounds",
     "toggle_switch_animation": "Shift Change (cat skins)",
@@ -165,10 +165,10 @@
     "update_ready": "Update v{ver}",
     "checking_short": "Checking...",
     "quit": "Quit",
-    "section_treat": "Dog Treat",
-    "treat_feed_btn": "🦴 Feed a Treat",
+    "section_treat": "Dog Biscuit",
+    "treat_feed_btn": "🦴 Give a Biscuit",
     "treat_feeding_btn": "✋ Feeding Now",
-    "treat_fed_count": "{count} fed",
+    "treat_fed_count": "{count} given",
     "treat_flavor_tuna": "Tuna",
     "treat_flavor_chicken": "Chicken",
     "treat_flavor_salmon": "Salmon",
@@ -193,9 +193,9 @@
     "tail_picker_done": "Done",
     "btn_admin": "Run as Admin",
     "game_admin_hint": "Game runs as Admin · elevate to sync keys",
-    "treat_hint_track": "Hold click at mouth to squeeze · Right-click/Esc to stop",
-    "treat_hint_licking": "Licking happily {pct}% 😋",
-    "treat_hint_impatient": "💢 Squeeze it! Hold left click",
+    "treat_hint_track": "Hold left click at the mouth to feed · Right-click/Esc to stop",
+    "treat_hint_licking": "Munching happily {pct}% 😋",
+    "treat_hint_impatient": "💢 Don't tease! Hold left click",
     "treat_hint_afterglow": "✨ All gone! So happy 💛"
   },
   "tray": {
@@ -210,7 +210,7 @@
     "click_through_macos": "Lock Click-Through (Hold Option to Interact)",
     "privacy_guard": "Password Privacy Guard",
     "key_bubbles": "Floating Key Bubbles",
-    "sound_toggle": "Head-Pet Purr (cat skins)",
+    "sound_toggle": "Pet Sound Effects",
     "idle_purr_toggle": "Idle Kneading Purr (cat skins)",
     "typing_sound_toggle": "Typing & Click Sounds",
     "switch_animation_toggle": "Shift Change Animation (cat skins)",
@@ -268,6 +268,6 @@
     "interact_menu": "Companion",
     "system_menu": "Preferences",
     "quit": "Quit KuroDog",
-    "feed_treat": "🦴 Feed a Treat"
+    "feed_treat": "🦴 Give a Biscuit"
   }
 }

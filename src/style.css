@@ -1753,7 +1753,8 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   min-height: 25px;
 }
 
-.setting-row.hidden {
+.setting-row.hidden,
+.toggle-row.hidden {
   display: none !important;
 }
 
@@ -2401,6 +2402,11 @@ html.win7-ulw-mode .floating-side-menu.scheme-a-menu {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4.5px;
+}
+
+/* KuroDog: the dog biscuit has no flavors, so the cat-treat flavor picker stays hidden. */
+.treat-flavor-grid.hidden {
+  display: none !important;
 }
 
 .treat-flavor-card {

@@ -124,7 +124,7 @@
               >
                 <span class="card-title-group">
                   <span class="card-title" data-i18n="menu.section_breed">角色外观</span>
-                  <span class="breed-count-badge" id="breed-count">7</span>
+                  <span class="breed-count-badge" id="breed-count">1</span>
                   <span class="breed-active-preview hidden" id="breed-active-preview"></span>
                   <svg class="breed-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M6 9l6 6 6-6"></path>
@@ -349,7 +349,7 @@
               <div class="setting-row">
                 <span class="setting-label" data-i18n="menu.kb_orient_short">朝向视角</span>
                 <div class="seg-control seg-2">
-                  <button class="seg-btn active" data-kborient="cat" data-i18n="menu.kb_cat" type="button">面向猫咪</button>
+                  <button class="seg-btn active" data-kborient="cat" data-i18n="menu.kb_cat" type="button">面向狗狗</button>
                   <button class="seg-btn" data-kborient="viewer" data-i18n="menu.kb_viewer" type="button">面向观众</button>
                 </div>
               </div>
@@ -425,15 +425,15 @@
             </div>
           </section>
 
-          <!-- Card 3: Feed Cat Treat (Compact interactive card with illustrated flavor selector) -->
+          <!-- Card 3: Dog biscuit (one "give a biscuit" action; the cat-treat flavor picker stays hidden) -->
           <section class="menu-card treat-card" id="treat-card">
             <div class="card-head">
               <span class="card-title-group">
-                <span class="card-title" data-i18n="menu.section_treat">投喂猫条</span>
+                <span class="card-title" data-i18n="menu.section_treat">狗狗饼干</span>
               </span>
               <span class="treat-fed-badge hidden" id="treat-fed-badge"></span>
             </div>
-            <div class="treat-flavor-grid" role="radiogroup" aria-label="Treat flavor">
+            <div class="treat-flavor-grid hidden" role="radiogroup" aria-label="Treat flavor">
               <button
                 class="treat-flavor-card active"
                 data-treatflavor="tuna"
@@ -509,7 +509,7 @@
               </button>
             </div>
             <button class="treat-feed-btn" data-action="feed-treat" id="btn-feed-treat" type="button">
-              <span data-i18n="menu.treat_feed_btn">🐟 喂一根猫条</span>
+              <span data-i18n="menu.treat_feed_btn">🦴 喂一块饼干</span>
             </button>
           </section>
 
@@ -528,7 +528,7 @@
                 <span class="section-summary-pill" id="emotions-summary-pill">😊 💢 💛</span>
               </span>
               <span class="card-head-right">
-                <span class="card-chip" data-i18n-title="menu.emotions_obs_title" title="桌面猫与 OBS / 直播窗实时同步">OBS</span>
+                <span class="card-chip" data-i18n-title="menu.emotions_obs_title" title="桌面狗狗与 OBS / 直播窗实时同步">OBS</span>
                 <svg class="section-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M6 9l6 6 6-6"></path>
                 </svg>
@@ -600,7 +600,7 @@
                     data-i18n="menu.eye_gaze_screen"
                     data-i18n-title="menu.eye_gaze_screen_title"
                     type="button"
-                    title="以屏幕中心为基准跟随鼠标，放角落不翻白眼；鼠标靠近小猫时自动对视"
+                    title="以屏幕中心为基准跟随鼠标，放角落不翻白眼；鼠标靠近狗狗时自动对视"
                   >自然居中</button>
                   <button
                     class="seg-btn"
@@ -608,7 +608,7 @@
                     data-i18n="menu.eye_gaze_window"
                     data-i18n-title="menu.eye_gaze_window_title"
                     type="button"
-                    title="以小猫自身为起点直视鼠标实际方位（原版精准追踪，适合放屏幕居中）"
+                    title="以狗狗自身为起点直视鼠标实际方位（原版精准追踪，适合放屏幕居中）"
                   >直视鼠标</button>
                 </div>
               </div>
@@ -625,11 +625,12 @@
               </button>
 
               <button class="toggle-row" data-action="toggle-sound" type="button" role="switch" aria-checked="true" id="sw-sound">
-                <span class="toggle-label" data-i18n="menu.toggle_sound">摸头呼噜声</span>
+                <span class="toggle-label" data-i18n="menu.toggle_sound">宠物互动音效</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
 
-              <button class="toggle-row" data-action="toggle-idle-purr" type="button" role="switch" aria-checked="false" id="sw-idle-purr">
+              <!-- Cat-only idle kneading purr: dogs never purr, so KuroDog keeps it hidden. -->
+              <button class="toggle-row hidden" data-action="toggle-idle-purr" type="button" role="switch" aria-checked="false" id="sw-idle-purr">
                 <span class="toggle-label" data-i18n="menu.toggle_idle_purr">待机踩奶呼噜声</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
@@ -826,10 +827,10 @@
                 <span class="menu-hint" id="obs-copy-hint" data-i18n="menu.obs_hint">免抠像</span>
               </button>
               <button class="toggle-row sub-toggle-row" data-action="toggle-obs-hide" type="button" role="switch" aria-checked="false" id="sw-obs-hide">
-                <span class="toggle-label" data-i18n="menu.obs_hide_pet">仅 OBS 显示（隐藏桌面猫）</span>
+                <span class="toggle-label" data-i18n="menu.obs_hide_pet">仅 OBS 显示（隐藏桌面狗狗）</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
-              <div class="live-guide-hint" id="obs-sync-hint" data-i18n="menu.obs_sync_hint">桌面撸猫/戳猫与 Alt+Shift+1~6 同步至 OBS</div>
+              <div class="live-guide-hint" id="obs-sync-hint" data-i18n="menu.obs_sync_hint">桌面抚摸/戳戳与 Alt+Shift+1~6 同步至 OBS</div>
             </div>
           </section>
 
@@ -864,7 +865,7 @@
                 </div>
               </div>
               <button class="toggle-row sub-toggle-row" data-action="toggle-live-hide" type="button" role="switch" aria-checked="false" id="sw-live-hide">
-                <span class="toggle-label" data-i18n="menu.live_hide_pet">仅直播显示（隐藏桌面猫）</span>
+                <span class="toggle-label" data-i18n="menu.live_hide_pet">仅直播显示（隐藏桌面狗狗）</span>
                 <span class="toggle-track" aria-hidden="true"><span class="toggle-thumb"></span></span>
               </button>
               <div class="live-guide-hint" data-i18n="menu.live_guide_hint">窗口捕获选 KuroDog Live → 开绿幕抠图</div>

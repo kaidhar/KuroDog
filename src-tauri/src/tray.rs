@@ -108,7 +108,7 @@ fn format_tray_breed_label(lang: &str, cat: &CatSkinConfig) -> String {
             format!("{} {}", emoji, display_name)
         }
     } else {
-        format!("🐱 {}", display_name)
+        format!("🐶 {}", display_name)
     }
 }
 
@@ -718,6 +718,8 @@ fn build_tray_menu(
 
     // Consolidate appearance/scale/keyboard/tail/interaction toggles into one clean submenu
     // so the top-level tray popup stays compact and scannable instead of sprawling vertically.
+    // KuroDog leaves `idle_purr_toggle` out of the menu: the idle kneading purr is cat-only and
+    // dogs never purr. The item is still built so its checkmark handle keeps working.
     let appearance_sep = PredefinedMenuItem::separator(app)?;
     let appearance_menu = Submenu::with_items(
         app,
@@ -731,7 +733,6 @@ fn build_tray_menu(
             &privacy_guard,
             &key_bubbles,
             &sound_toggle,
-            &idle_purr_toggle,
             &typing_sound_toggle,
             &volume_menu,
             &always_on_top,
