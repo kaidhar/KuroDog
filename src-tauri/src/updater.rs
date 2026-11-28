@@ -3,9 +3,23 @@ use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use tauri::{AppHandle, Emitter};
 
-const QIANYI_API_LATEST: &str = "https://qianyi.one/kurocat/releases/latest.json";
-const REPO_API_LATEST: &str = "https://api.github.com/repos/qianyiai/KuroCat/releases/latest";
-const REPO_RELEASES_PAGE: &str = "https://github.com/qianyiai/KuroCat/releases/latest";
+// KuroDog only ever checks its own GitHub releases. It must never download or install
+// KuroCat (the upstream app it was forked from), so there is no mirror and no other host.
+const REPO_API_LATEST: &str = "https://api.github.com/repos/kaidhar/KuroDog/releases/latest";
+const REPO_RELEASES_PAGE: &str = "https://github.com/kaidhar/KuroDog/releases/latest";
+/// Every asset we are willing to download must live under this prefix and be named KuroDog.
+const REPO_ASSET_PREFIX: &str = "https://github.com/kaidhar/KuroDog/releases/download/";
+
+/// True only for assets published on the KuroDog repo whose file name says KuroDog.
+fn is_kurodog_asset(asset: &GhAsset) -> bool {
+    asset.browser_download_url.starts_with(REPO_ASSET_PREFIX)
+        && asset.name.to_ascii_lowercase().contains("kurodog")
+}
+
+/// A repo with no published release answers 404; treat that as "no update" instead of an error.
+fn is_not_found_error(err: &str) -> bool {
+    err.contains("HTTP 404") || err.contains("error: 404") || err.contains(" 404")
+}
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -603,7 +617,7 @@ mod winhttp_client {
 
 #[cfg(windows)]
 fn fetch_json_from_url(url: &str, accept: Option<&str>, timeout_ms: i32) -> Result<String, String> {
-    let ua = format!("KuroCat/{}", CURRENT_VERSION);
+    let ua = format!("KuroDog/{}", CURRENT_VERSION);
     let mut body = Vec::with_capacity(8192);
     winhttp_client::get_stream(url, &ua, accept, timeout_ms, |chunk| {
         if body.len() + chunk.len() > 2 * 1024 * 1024 {
@@ -622,13 +636,6 @@ fn fetch_json_from_url(url: &str, accept: Option<&str>, timeout_ms: i32) -> Resu
 
 #[cfg(windows)]
 fn fetch_latest_release_json() -> Result<String, String> {
-    // Primary: fast domestic CDN mirror (no proxy needed, zero GitHub API rate limit)
-    if let Ok(text) = fetch_json_from_url(QIANYI_API_LATEST, Some("Accept: application/json\r\n"), 8_000) {
-        if serde_json::from_str::<GhRelease>(&text).is_ok() {
-            return Ok(text);
-        }
-    }
-    // Fallback: official GitHub Releases API
     fetch_json_from_url(
         REPO_API_LATEST,
         Some("Accept: application/vnd.github+json\r\n"),
@@ -653,7 +660,7 @@ fn fetch_json_from_url(url: &str, accept: &str, connect_secs: &str, max_secs: &s
             "--max-time",
             max_secs,
             "-H",
-            &format!("User-Agent: KuroCat/{}", CURRENT_VERSION),
+            &format!("User-Agent: KuroDog/{}", CURRENT_VERSION),
             "-H",
             accept,
             url,
@@ -679,18 +686,31 @@ fn fetch_json_from_url(url: &str, accept: &str, connect_secs: &str, max_secs: &s
 
 #[cfg(not(windows))]
 fn fetch_latest_release_json() -> Result<String, String> {
-    // Primary: fast domestic CDN mirror (no proxy needed, zero GitHub API rate limit)
-    if let Ok(text) = fetch_json_from_url(QIANYI_API_LATEST, "Accept: application/json", "5", "9") {
-        if serde_json::from_str::<GhRelease>(&text).is_ok() {
-            return Ok(text);
-        }
-    }
-    // Fallback: official GitHub Releases API
     fetch_json_from_url(REPO_API_LATEST, "Accept: application/vnd.github+json", "10", "20")
 }
 
 pub fn check_latest_update() -> Result<UpdateInfo, String> {
-    let raw_json = fetch_latest_release_json()?;
+    let raw_json = match fetch_latest_release_json() {
+        Ok(text) => text,
+        Err(e) if is_not_found_error(&e) => {
+            // No KuroDog release published yet: quietly report "up to date".
+            let info = UpdateInfo {
+                current_version: CURRENT_VERSION.to_string(),
+                latest_version: CURRENT_VERSION.to_string(),
+                has_update: false,
+                release_url: REPO_RELEASES_PAGE.to_string(),
+                asset_name: None,
+                download_url: None,
+                asset_sha256: None,
+                asset_size: None,
+                install_kind: detect_install_kind().to_string(),
+                notes_summary: String::new(),
+            };
+            store_cached_update_info(&info);
+            return Ok(info);
+        }
+        Err(e) => return Err(e),
+    };
     let rel: GhRelease = serde_json::from_str(&raw_json)
         .map_err(|e| format!("解析最新版本信息失败: {}", e))?;
 
@@ -701,7 +721,9 @@ pub fn check_latest_update() -> Result<UpdateInfo, String> {
         .to_string();
     let has_update = is_newer_version(&latest_clean, CURRENT_VERSION);
     let install_kind = detect_install_kind();
-    let asset = select_asset(&rel.assets, install_kind);
+    // Only consider assets that are unmistakably KuroDog builds on the KuroDog repo.
+    let kurodog_assets: Vec<GhAsset> = rel.assets.into_iter().filter(is_kurodog_asset).collect();
+    let asset = select_asset(&kurodog_assets, install_kind);
 
     let info = UpdateInfo {
         current_version: CURRENT_VERSION.to_string(),
@@ -709,6 +731,7 @@ pub fn check_latest_update() -> Result<UpdateInfo, String> {
         has_update,
         release_url: rel
             .html_url
+            .filter(|u| u.starts_with("https://github.com/kaidhar/KuroDog/"))
             .unwrap_or_else(|| REPO_RELEASES_PAGE.to_string()),
         asset_name: asset.map(|a| a.name.clone()),
         download_url: asset.map(|a| a.browser_download_url.clone()),
@@ -771,7 +794,7 @@ fn download_and_verify_windows(url: &str, dest: &PathBuf, expected_sha256: Optio
     let mut file = std::fs::File::create(&part_path)
         .map_err(|e| format!("无法创建下载临时文件: {}", e))?;
 
-    let ua = format!("KuroCat/{}", CURRENT_VERSION);
+    let ua = format!("KuroDog/{}", CURRENT_VERSION);
     let mut hasher = Sha256::new();
     let mut total_bytes: u64 = 0;
 
@@ -868,7 +891,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
     let asset_name = info
         .asset_name
         .as_deref()
-        .unwrap_or("KuroCat-update.exe");
+        .unwrap_or("KuroDog-update.exe");
 
     emit_progress(
         app,
@@ -877,7 +900,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
         Some(info.clone()),
     );
 
-    let temp_dir = std::env::temp_dir().join("kurocat-updates");
+    let temp_dir = std::env::temp_dir().join("kurodog-updates");
     let _ = std::fs::create_dir_all(&temp_dir);
     let safe_name = asset_name.replace(['\\', '/', ':', '*', '?', '"', '<', '>', '|'], "_");
     let target_file = temp_dir.join(safe_name);
@@ -964,7 +987,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     let asset_name = info
         .asset_name
         .as_deref()
-        .unwrap_or("KuroCat-macos-universal.app.tar.gz");
+        .unwrap_or("KuroDog-macos-universal.app.tar.gz");
 
     if !asset_name.to_ascii_lowercase().ends_with(".tar.gz") {
         open_url_in_browser(url);
@@ -972,7 +995,7 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
     }
 
     let app_bundle = find_current_macos_app_bundle()
-        .unwrap_or_else(|| PathBuf::from("/Applications/KuroCat.app"));
+        .unwrap_or_else(|| PathBuf::from("/Applications/KuroDog.app"));
 
     emit_progress(
         app,
@@ -981,10 +1004,10 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
         Some(info.clone()),
     );
 
-    let temp_dir = std::env::temp_dir().join(format!("kurocat-update-{}", info.latest_version));
+    let temp_dir = std::env::temp_dir().join(format!("kurodog-update-{}", info.latest_version));
     let _ = std::fs::remove_dir_all(&temp_dir);
     std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
-    let archive_path = temp_dir.join("KuroCat-update.app.tar.gz");
+    let archive_path = temp_dir.join("KuroDog-update.app.tar.gz");
 
     let dl = Command::new("/usr/bin/curl")
         .args([
@@ -994,9 +1017,9 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
             "--max-time",
             "240",
             "-H",
-            &format!("User-Agent: KuroCat/{}", CURRENT_VERSION),
+            &format!("User-Agent: KuroDog/{}", CURRENT_VERSION),
             "-o",
-            archive_path.to_str().unwrap_or("/tmp/KuroCat-update.app.tar.gz"),
+            archive_path.to_str().unwrap_or("/tmp/KuroDog-update.app.tar.gz"),
             url,
         ])
         .output()
@@ -1081,8 +1104,8 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
            /usr/bin/xattr -dr com.apple.quarantine '{dst}' 2>/dev/null || true; \
            REQ=$(/usr/bin/codesign -d -r- '{dst}' 2>&1 || true); \
            if printf '%s' \"$REQ\" | /usr/bin/grep -q 'cdhash' && ! printf '%s' \"$REQ\" | /usr/bin/grep -q 'anchor apple'; then \
-             /usr/bin/tccutil reset Accessibility com.kurocat.pet >/dev/null 2>&1 || true; \
-             /usr/bin/tccutil reset ListenEvent com.kurocat.pet >/dev/null 2>&1 || true; \
+             /usr/bin/tccutil reset Accessibility com.kurodog.pet >/dev/null 2>&1 || true; \
+             /usr/bin/tccutil reset ListenEvent com.kurodog.pet >/dev/null 2>&1 || true; \
              sleep 0.2; \
            fi; \
            /usr/bin/open -n '{dst}' --args --wait-pid {pid}; \
@@ -1117,6 +1140,16 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
 }
 
 pub fn perform_update_install(app: &AppHandle, info: UpdateInfo) -> Result<(), String> {
+    if let Some(url) = info.download_url.as_deref() {
+        let name_ok = info
+            .asset_name
+            .as_deref()
+            .map(|n| n.to_ascii_lowercase().contains("kurodog"))
+            .unwrap_or(false);
+        if !url.starts_with(REPO_ASSET_PREFIX) || !name_ok {
+            return Err("Refusing to install an update that is not a KuroDog release asset.".to_string());
+        }
+    }
     if !info.has_update {
         emit_progress(
             app,
@@ -1196,61 +1229,62 @@ mod tests {
     }
 
     #[test]
-    fn qianyi_mirror_latest_json_parses_assets_and_digest() {
-        let sample = r#"{
-            "tag_name": "v9.9.9",
-            "html_url": "https://qianyi.one/kurocat/",
-            "body": "Performance & UX update",
-            "assets": [
-                {
-                    "name": "KuroCat-9.9.9-x64-setup.exe",
-                    "browser_download_url": "https://qianyi.one/kurocat/releases/v9.9.9/KuroCat-9.9.9-x64-setup.exe",
-                    "size": 2250000,
-                    "digest": "sha256:05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950"
-                },
-                {
-                    "name": "KuroCat-9.9.9-macos-universal.app.tar.gz",
-                    "browser_download_url": "https://qianyi.one/kurocat/releases/v9.9.9/KuroCat-9.9.9-macos-universal.app.tar.gz",
-                    "size": 3100000,
-                    "digest": "sha256:05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950"
-                }
-            ]
-        }"#;
-        let rel: GhRelease = serde_json::from_str(sample).expect("parse mirror json");
-        assert!(is_newer_version(&rel.tag_name, CURRENT_VERSION));
-        let win_asset = select_asset(&rel.assets, "windows-nsis").expect("select win nsis");
-        assert!(win_asset.browser_download_url.starts_with("https://qianyi.one/"));
-        assert_eq!(
-            extract_sha256(&win_asset.digest).as_deref(),
-            Some("05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950")
-        );
-        let mac_asset = select_asset(&rel.assets, "macos-app").expect("select mac tar.gz");
-        assert!(mac_asset.name.ends_with(".app.tar.gz"));
+    fn only_kurodog_assets_on_the_kurodog_repo_are_accepted() {
+        let ok = GhAsset {
+            name: "KuroDog_5.1.5_x64-setup.exe".to_string(),
+            browser_download_url:
+                "https://github.com/kaidhar/KuroDog/releases/download/v5.1.5/KuroDog_5.1.5_x64-setup.exe"
+                    .to_string(),
+            size: None,
+            digest: None,
+        };
+        let upstream = GhAsset {
+            name: "KuroCat-5.1.5-x64-setup.exe".to_string(),
+            browser_download_url:
+                "https://github.com/qianyiai/KuroCat/releases/download/v5.1.5/KuroCat-5.1.5-x64-setup.exe"
+                    .to_string(),
+            size: None,
+            digest: None,
+        };
+        let renamed_upstream = GhAsset {
+            name: "KuroCat-5.1.5-x64-setup.exe".to_string(),
+            browser_download_url:
+                "https://github.com/kaidhar/KuroDog/releases/download/v5.1.5/KuroCat-5.1.5-x64-setup.exe"
+                    .to_string(),
+            size: None,
+            digest: None,
+        };
+        assert!(is_kurodog_asset(&ok));
+        assert!(!is_kurodog_asset(&upstream));
+        assert!(!is_kurodog_asset(&renamed_upstream));
+        assert!(REPO_API_LATEST.contains("/repos/kaidhar/KuroDog/"));
+        assert!(is_not_found_error("服务器返回 HTTP 404"));
+        assert!(is_not_found_error("curl: (22) The requested URL returned error: 404"));
     }
 
     #[test]
     fn select_asset_distinguishes_win7_x64_and_x86() {
         let assets = vec![
             GhAsset {
-                name: "KuroCat-v5.1.3-win7-x64-portable.zip".to_string(),
-                browser_download_url: "https://kurocat.org/releases/v5.1.3/KuroCat-v5.1.3-win7-x64-portable.zip".to_string(),
+                name: "KuroDog-v5.1.3-win7-x64-portable.zip".to_string(),
+                browser_download_url: "https://github.com/kaidhar/KuroDog/releases/download/v5.1.3/KuroDog-v5.1.3-win7-x64-portable.zip".to_string(),
                 size: Some(187971195),
                 digest: None,
             },
             GhAsset {
-                name: "KuroCat-v5.1.3-win7-x86-portable.zip".to_string(),
-                browser_download_url: "https://kurocat.org/releases/v5.1.3/KuroCat-v5.1.3-win7-x86-portable.zip".to_string(),
+                name: "KuroDog-v5.1.3-win7-x86-portable.zip".to_string(),
+                browser_download_url: "https://github.com/kaidhar/KuroDog/releases/download/v5.1.3/KuroDog-v5.1.3-win7-x86-portable.zip".to_string(),
                 size: Some(170000000),
                 digest: None,
             },
         ];
         assert_eq!(
             select_asset(&assets, "windows-win7").map(|a| a.name.as_str()),
-            Some("KuroCat-v5.1.3-win7-x64-portable.zip")
+            Some("KuroDog-v5.1.3-win7-x64-portable.zip")
         );
         assert_eq!(
             select_asset(&assets, "windows-win7-x86").map(|a| a.name.as_str()),
-            Some("KuroCat-v5.1.3-win7-x86-portable.zip")
+            Some("KuroDog-v5.1.3-win7-x86-portable.zip")
         );
     }
 
@@ -1279,11 +1313,11 @@ mod tests {
     #[test]
     fn http_url_parser_handles_github_endpoints() {
         let (https, host, port, path) =
-            parse_http_url("https://api.github.com/repos/qianyiai/KuroCat/releases/latest").unwrap();
+            parse_http_url("https://api.github.com/repos/kaidhar/KuroDog/releases/latest").unwrap();
         assert!(https);
         assert_eq!(host, "api.github.com");
         assert_eq!(port, 443);
-        assert_eq!(path, "/repos/qianyiai/KuroCat/releases/latest");
+        assert_eq!(path, "/repos/kaidhar/KuroDog/releases/latest");
 
         let (https2, host2, port2, path2) =
             parse_http_url("http://127.0.0.1:8080/dl?v=1").unwrap();
