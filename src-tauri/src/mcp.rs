@@ -3010,7 +3010,7 @@ mod tests {
             serde_json::from_str(resp["result"]["content"][0]["text"].as_str().unwrap())
                 .expect("valid JSON output");
         let cats = payload["cats"].as_array().expect("cats array");
-        // KuroDog ships the Indie as its only built-in; the old cat / BigFish built-ins are gone.
+        // KuroDog ships Indy (id 'indie') as its only built-in; the old cat / BigFish built-ins are gone.
         assert!(!cats.iter().any(|c| c["id"] == "golden-retriever"));
         assert!(cats.iter().any(|c| c["id"] == "indie" && c["builtin"] == json!(true)));
         assert!(!cats

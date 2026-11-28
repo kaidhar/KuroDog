@@ -12,7 +12,7 @@ _Screenshot placeholder: `docs/screenshots/kurodog.png` is not committed yet._
 
 | Dog | Look |
 | --- | --- |
-| 🐶 **Indie** | The Indian street dog: fawn short coat, white chest, white paws and tail tip, semi-erect ears with folded tips, darker muzzle, curled tail, tongue blep. |
+| 🐶 **Indy** | An Indie, the Indian street dog: fawn short coat, white chest, white paws and tail tip, semi-erect ears with folded tips, darker muzzle, curled tail, tongue blep. |
 
 A fluffy Golden Retriever is parked for a later version. Custom pets show up in the right-click menu (Pet & Looks) and the tray icon (Pet Skin).
 
@@ -46,7 +46,7 @@ KuroDog keeps its settings in its own folder (`%APPDATA%\kuro-dog-pet` on Window
 
 KuroDog is a fork of KuroCat by qianyiai (https://github.com/qianyiai/KuroCat), MIT licensed.
 
-The rendering engines, keyboard, OBS source, MCP server and almost everything else come from KuroCat. KuroDog adds the dog species (muzzle, dog face, ears and tails), the Indie dog and the rebrand. The unused BigFish sprite frames in `src/assets/dafeiyu/` keep their original MIT credit in `src/assets/dafeiyu/LICENSE-MIT.txt`.
+The rendering engines, keyboard, OBS source, MCP server and almost everything else come from KuroCat. KuroDog adds the dog species (muzzle, dog face, ears and tails), Indy and the rebrand. The unused BigFish sprite frames in `src/assets/dafeiyu/` keep their original MIT credit in `src/assets/dafeiyu/LICENSE-MIT.txt`.
 
 ## License
 

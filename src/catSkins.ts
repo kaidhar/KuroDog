@@ -426,14 +426,14 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
 /** Id of the pet shown on first run and whenever a saved pet id no longer exists. */
 export const DEFAULT_PET_ID = 'indie';
 
-// KuroDog built-ins: the Indie only for now (the Golden Retriever is parked; its skin is in commit
+// KuroDog built-ins: Indy (an Indie, the Indian street dog) only for now (the Golden Retriever is parked; its skin is in commit
 // dacdb17 and the fluffy-coat renderer still supports it). Drawn by the same procedural 2D / 3D renderers as the original
 // KuroCat skins; `species: 'dog'` switches on the muzzle, dog nose/mouth and dog tail behaviour.
 export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
   {
     // Indian street dog: short fawn coat, white blaze and socks, dark muzzle mask, folded ears
     id: 'indie',
-    name: 'Indie',
+    name: 'Indy',
     emoji: '🐶',
     builtin: true,
     species: 'dog',

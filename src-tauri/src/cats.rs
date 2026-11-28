@@ -262,7 +262,7 @@ pub fn sanitize_cat_id(raw: &str) -> String {
 /// Id of the pet shown on first run and whenever a saved pet id no longer exists.
 pub const DEFAULT_PET_ID: &str = "indie";
 
-/// KuroDog built-ins: the Indie dog only for now (the Golden Retriever is parked; its skin is in
+/// KuroDog built-ins: Indy, an Indie (Indian street dog), only for now (the Golden Retriever is parked; its skin is in
 /// commit dacdb17 and the fluffy-coat renderer still supports it). Keep in sync with
 /// `DEFAULT_BUILTIN_CATS` in src/catSkins.ts.
 pub fn builtin_cats() -> Vec<CatSkinConfig> {
@@ -270,7 +270,7 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
     vec![
         CatSkinConfig {
             id: "indie".to_string(),
-            name: "Indie".to_string(),
+            name: "Indy".to_string(),
             emoji: s("🐶"),
             builtin: true,
             species: s("dog"),
