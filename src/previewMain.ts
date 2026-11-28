@@ -5,7 +5,7 @@
 // Query params:
 //   ?pet=<skin id>   built-in id (defaults to the first built-in)
 //   &mode=2d|3d      renderer (default 3d)
-//   &bg=light|dark   page background (default light)
+//   &bg=light|dark|transparent   page background (default light)
 //
 // window.kuroPreview exposes helpers for scripted captures:
 //   typeBurst(count, gapMs) -> Promise<void>
@@ -20,6 +20,10 @@ const params = new URLSearchParams(window.location.search);
 const petId = params.get('pet') || DEFAULT_BUILTIN_CATS[0].id;
 const mode = params.get('mode') === '2d' ? '2d' : '3d';
 if (params.get('bg') === 'dark') document.body.classList.add('dark');
+if (params.get('bg') === 'transparent') {
+  document.documentElement.classList.add('transparent');
+  document.body.classList.add('transparent');
+}
 
 const skin: CatSkinConfig = DEFAULT_BUILTIN_CATS.find((c) => c.id === petId) ?? DEFAULT_BUILTIN_CATS[0];
 
