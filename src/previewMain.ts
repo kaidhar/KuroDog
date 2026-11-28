@@ -11,6 +11,7 @@
 //   typeBurst(count, gapMs) -> Promise<void>
 //   setPrivacy(on)
 //   mouseWiggle(ms, stepMs)
+//   pressKey(vk)
 //   privacyType(count, gapMs) -> Promise<void>
 import { KuroCatEngine } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
@@ -72,6 +73,14 @@ const api = {
   setPrivacy(on: boolean): void {
     engine2d.setPrivacyMode(on);
     engine3d?.setPrivacyMode(on);
+  },
+  /** One key press (Windows virtual-key code), e.g. 13 = Enter, 8 = Backspace. */
+  async pressKey(vk = 13): Promise<void> {
+    engine2d.onKeyDown(vk, false);
+    engine3d?.onKeyDown(vk, false);
+    await sleep(80);
+    engine2d.onKeyUp(vk);
+    engine3d?.onKeyUp(vk);
   },
   /** Sweeps the global cursor in a slow loop so the pet reaches for its desk mouse. */
   async mouseWiggle(ms = 1500, stepMs = 30): Promise<void> {

@@ -1292,6 +1292,15 @@ export class KuroCatEngine3D {
   // Dog typing joy: keyJoy jumps to 1 on each key and decays; joy is its smoothed follow (ears, brows, head);
   // pantAmt opens a panting mouth with the tongue out as typing speeds up, and closes it again when you stop.
   private keyJoy = 0;
+  // Dog happiness beyond typing: petting, chin scratches, treats and greetings drive the wag (happyWag);
+  // greetUntil is a short happy burst when you come back or wake him; tilt* is the quizzical head tilt.
+  private happyWag = 0;
+  private greetUntil = -100;
+  private tiltStart = -100;
+  private tiltSide = 1;
+  private tiltLastAt = -100;
+  private tiltEnv = 0;
+  private wasCuriousDog = false;
   private joy = 0;
   private pantAmt = 0;
   private pantPhase = 0;
@@ -4690,7 +4699,10 @@ export class KuroCatEngine3D {
 
     this.lastKey = this.elapsed;
     this.strokes.push(this.elapsed);
-    if (this.isDog) this.keyJoy = 1;
+    if (this.isDog) {
+      this.keyJoy = 1;
+      if ((vk === 13 || vk === 8) && this.excite < 0.35) this.startDogTilt();
+    }
     const burst = this.strokes.filter((s) => this.elapsed - s < 0.18).length;
     // A cat gets cross at key mashing; a dog just gets more excited (see keyJoy / pantAmt).
     if (burst >= 4 && !this.isDog) {
@@ -5546,11 +5558,26 @@ export class KuroCatEngine3D {
     this.rafId = requestAnimationFrame(this.renderFrame);
   }
 
+  /** Dog's quizzical head tilt (one ear up), at most once every 3.5 s. */
+  private startDogTilt(): void {
+    const t = this.elapsed;
+    if (!this.isDog || this.asleep || this.privacyMode || t - this.tiltLastAt < 3.5) return;
+    this.tiltLastAt = t;
+    this.tiltStart = t;
+    this.tiltSide = Math.random() < 0.5 ? -1 : 1;
+  }
+
   private wake(mode: 'gentle' | 'abrupt' = 'gentle'): void {
     const t = this.elapsed;
     const wasAsleep = this.asleep;
     const recentlyWoken = wasAsleep || this.sleepAmt >= 0.45 || t - this.wakeAt < 1.2;
+    const idleFor = t - this.lastInput;
     this.lastInput = t;
+    if (this.isDog && !this.privacyMode && (wasAsleep || idleFor > 12)) {
+      // A dog is happy to see you: big wag, perked ears and a short pant, never a grumpy wake.
+      this.greetUntil = t + 2.4;
+      this.keyJoy = 1;
+    }
     this.scruffDemoUntil = -100;
     this.yawnDoneThisIdle = false;
     this.dozeDoneThisIdle = false;
@@ -5560,7 +5587,7 @@ export class KuroCatEngine3D {
       this.wakeAt = t;
       this.sSquash.kick(-1.1);
     }
-    if (mode === 'abrupt' && recentlyWoken && !this.privacyMode && !this.petting && !this.isCross) {
+    if (mode === 'abrupt' && recentlyWoken && !this.isDog && !this.privacyMode && !this.petting && !this.isCross) {
       // Grumpy wake-up ("起床气"): ~3.2s airplane ears + 3-beat tail desk-thump when rudely jolted from sleep!
       this.isCross = true;
       this.crossSince = t;
@@ -5774,7 +5801,8 @@ export class KuroCatEngine3D {
       this.keyJoy *= Math.exp(-dt * 6);
       this.joy += (this.keyJoy - this.joy) * approach(16, dt);
       const typingNow = t - this.lastKey < 0.9 && !this.privacyMode && this.sleepAmt < 0.3;
-      const pantTarget = typingNow ? clamp((this.excite - 0.1) / 0.45, 0, 1) : 0;
+      const greeting = t < this.greetUntil && !this.privacyMode;
+      const pantTarget = Math.max(typingNow ? clamp((this.excite - 0.1) / 0.45, 0, 1) : 0, greeting ? 0.7 : 0);
       this.pantAmt += (pantTarget - this.pantAmt) * approach(pantTarget > this.pantAmt ? 4 : 1.4, dt);
       this.pantPhase += dt * mix(8, 13, this.excite);
     } else {
@@ -5925,6 +5953,30 @@ export class KuroCatEngine3D {
       !dizzyActive &&
       (t < this.curiousUntil || (this.treatActive && (this.treatPhase === 'tracking' || this.treatPhase === 'approach')));
     const curious = clamp(this.sCurious.step(curiousNow ? 1 : 0, dt), 0, 1);
+    if (this.isDog) {
+      // The cursor stopped after a fast sweep: a quizzical tilt.
+      if (this.wasCuriousDog && !curiousNow && !this.treatActive) this.startDogTilt();
+      this.wasCuriousDog = curiousNow;
+      const treatHappy = this.treatActive
+        ? this.treatPhase === 'licking'
+          ? 1
+          : this.treatPhase === 'afterglow'
+            ? 0.8
+            : this.treatPhase === 'tracking' || this.treatPhase === 'approach'
+              ? 0.85
+              : 0
+        : 0;
+      const happyTarget = Math.max(
+        petActive ? 0.95 : 0,
+        this.chinAmt * 0.95,
+        treatHappy,
+        t < this.greetUntil ? 1 : 0,
+        curious * 0.45,
+      ) * (1 - this.sleepAmt);
+      this.happyWag += (happyTarget - this.happyWag) * approach(happyTarget > this.happyWag ? 6 : 1.6, dt);
+      const tu = (t - this.tiltStart) / 1.4;
+      this.tiltEnv = tu >= 0 && tu <= 1 ? smoothstep(0, 0.2, tu) * (1 - smoothstep(0.72, 1, tu)) : 0;
+    }
 
     // Grumpy annoyance state
     if (!this.privacyMode && !this.asleep && !scruffWanted) {
@@ -6369,6 +6421,9 @@ export class KuroCatEngine3D {
 
     this.headRot.pitch = this.sPitch.step(targetPitch, dt) + (this.isDog ? 0.045 * this.joy : 0);
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
+    if (this.isDog && this.tiltEnv > 0) {
+      targetRoll += this.tiltSide * 0.3 * this.tiltEnv;
+    }
     this.headRot.roll = this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake;
 
     // Deform one-piece body+head smoothly & sync headMount + optional collar!
@@ -6523,7 +6578,8 @@ export class KuroCatEngine3D {
           0.04,
         );
       } else {
-        e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick - 0.16 * this.joy);
+        const tiltEar = this.isDog ? this.tiltEnv * (e.s === this.tiltSide ? -0.22 : 0.1) : 0;
+        e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick - 0.16 * this.joy + tiltEar);
         e.group.rotation.x = -0.06 - cross * 0.14 - this.yawnAmt * 0.16 + curious * 0.10 + 0.12 * this.joy;
         e.group.position.set(
           e.s * (this.earMountX + cross * 0.06 + scruff * 0.02),
@@ -6699,9 +6755,10 @@ export class KuroCatEngine3D {
     const swayRate = (mix(1.0, 2.5, this.excite) + treatTailBoost) * (1 - 0.75 * this.sleepAmt);
     this.tailPhase = (this.tailPhase + dt * swayRate) % (Math.PI * 200);
     // Dogs wag: faster and wider when typing / being petted, calm when asleep
-    const wagRate = this.isDog ? mix(7.5, 17.0, this.excite) * (1 - 0.85 * this.sleepAmt) : 0;
+    const wagDrive = this.isDog ? Math.max(this.excite, this.happyWag) : this.excite;
+    const wagRate = this.isDog ? mix(7.5, 17.0, wagDrive) * (1 - 0.85 * this.sleepAmt) : 0;
     this.wagPhase = (this.wagPhase + dt * wagRate) % (Math.PI * 200);
-    const wagAmp = this.isDog ? (0.035 + 0.075 * this.excite) * (1 - 0.9 * this.sleepAmt) : 0;
+    const wagAmp = this.isDog ? (0.035 + 0.095 * wagDrive) * (1 - 0.9 * this.sleepAmt) : 0;
     const tailSway =
       (1 - 0.7 * this.sleepAmt) * (1 + 0.42 * curious + (this.treatActive ? 0.55 : 0)) +
       (act && act.kind === 'tail' ? 1.35 * actEnv : 0);
