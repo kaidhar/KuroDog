@@ -11,7 +11,9 @@ export interface CatSpot {
 
 export type CatPattern = 'solid' | 'bicolor' | 'tuxedo' | 'tabby' | 'calico' | 'siamese';
 export type CatFaceShape = 'round' | 'square' | 'wide' | 'fox' | 'oval';
-export type CatEarShape = 'cat' | 'round' | 'tall' | 'small' | 'wide' | 'folded' | 'floppy';
+export type CatEarShape = 'cat' | 'round' | 'tall' | 'small' | 'wide' | 'folded' | 'floppy' | 'tipped';
+/** 'dog' adds a muzzle/snout, a dog nose and mouth, and drops cat-only cues (whiskers, purring). */
+export type PetSpecies = 'cat' | 'dog';
 export type CatPupilShape = 'oval' | 'round' | 'slit' | 'dot' | 'star';
 export type CatNoseShape = 'cat' | 'round' | 'wide' | 'small' | 'none';
 export type CatMouthShape = 'w' | 'smile' | 'flat' | 'open' | 'blep' | 'none';
@@ -44,6 +46,7 @@ export interface CatContourResolved {
   blushAlways: boolean;
   blushScale: number;
   bodyChubbiness: number;
+  muzzleScale: number;
 }
 
 export interface CatSkinConfig {
@@ -51,6 +54,8 @@ export interface CatSkinConfig {
   name: string;
   emoji?: string;
   builtin?: boolean;
+  /** Defaults to 'cat'. 'dog' turns on the muzzle and dog face in both renderers. */
+  species?: PetSpecies;
 
   furColor: string;
   furSecondaryColor?: string;
@@ -74,6 +79,11 @@ export interface CatSkinConfig {
   tailTipColor?: string;
   tailFluffy?: boolean;
   tailStripes?: boolean;
+  /** Tail curls up and over the back (Indie / Spitz style) instead of the cat S-hook. */
+  tailCurl?: boolean;
+
+  /** Dog muzzle / snout fill colour (only used when species is 'dog'). */
+  muzzleColor?: string;
 
   eyeColorTop: string;
   eyeColorBottom?: string;
@@ -125,6 +135,8 @@ export interface CatSkinConfig {
   blushAlways?: boolean;
   blushScale?: number;
   bodyChubbiness?: number;
+  /** Dog muzzle size multiplier (0.70..1.40, default 1.0). */
+  muzzleScale?: number;
 
   spots?: CatSpot[];
 }
@@ -132,6 +144,7 @@ export interface CatSkinConfig {
 export interface ResolvedSkin {
   id: string;
   name: string;
+  species: PetSpecies;
   isDarkBase: boolean;
   furColor: string;
   furSecondaryColor: string;
@@ -152,6 +165,8 @@ export interface ResolvedSkin {
   tailTipColor: string;
   tailFluffy: boolean;
   tailStripes: boolean;
+  tailCurl: boolean;
+  muzzleColor: string | null;
   eyeColorTop: string;
   eyeColorBottom: string;
   rightEyeColorTop: string;
@@ -180,37 +195,45 @@ function clampNum(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
 
+export function resolveSpecies(raw?: Partial<CatSkinConfig> | null): PetSpecies {
+  return String(raw?.species || '').toLowerCase() === 'dog' ? 'dog' : 'cat';
+}
+
 export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatContourResolved {
+  // Dogs get dog-shaped defaults (floppy ears, round pupils, button nose, no whiskers) so a bare
+  // `species: 'dog'` already reads as a dog; every field can still be overridden explicitly.
+  const isDog = resolveSpecies(raw) === 'dog';
   const fsRaw = (raw?.faceShape || 'round').toLowerCase();
   const faceShape: CatFaceShape =
     fsRaw === 'square' || fsRaw === 'wide' || fsRaw === 'fox' || fsRaw === 'oval'
       ? fsRaw
       : 'round';
 
-  const esRaw = (raw?.earShape || 'cat').toLowerCase();
+  const esRaw = (raw?.earShape || (isDog ? 'floppy' : 'cat')).toLowerCase();
   const earShape: CatEarShape =
     esRaw === 'round' ||
     esRaw === 'tall' ||
     esRaw === 'small' ||
     esRaw === 'wide' ||
     esRaw === 'folded' ||
-    esRaw === 'floppy'
+    esRaw === 'floppy' ||
+    esRaw === 'tipped'
       ? esRaw
       : 'cat';
 
-  const psRaw = (raw?.pupilShape || 'oval').toLowerCase();
+  const psRaw = (raw?.pupilShape || (isDog ? 'round' : 'oval')).toLowerCase();
   const pupilShape: CatPupilShape =
     psRaw === 'round' || psRaw === 'slit' || psRaw === 'dot' || psRaw === 'star'
       ? psRaw
       : 'oval';
 
-  const nsRaw = (raw?.noseShape || 'cat').toLowerCase();
+  const nsRaw = (raw?.noseShape || (isDog ? 'round' : 'cat')).toLowerCase();
   const noseShape: CatNoseShape =
     nsRaw === 'round' || nsRaw === 'wide' || nsRaw === 'small' || nsRaw === 'none'
       ? nsRaw
       : 'cat';
 
-  const msRaw = (raw?.mouthShape || 'w').toLowerCase();
+  const msRaw = (raw?.mouthShape || (isDog ? 'smile' : 'w')).toLowerCase();
   const mouthShape: CatMouthShape =
     msRaw === 'smile' || msRaw === 'flat' || msRaw === 'open' || msRaw === 'blep' || msRaw === 'none'
       ? msRaw
@@ -261,11 +284,12 @@ export function resolveCatContour(raw?: Partial<CatSkinConfig> | null): CatConto
     mouthShape,
     mouthScale: numOr(raw?.mouthScale, 0.55, 1.70, 1.0),
     mouthOffsetY: numOr(raw?.mouthOffsetY, -1.0, 1.0, 0.0),
-    whiskerLength: numOr(raw?.whiskerLength, 0.0, 1.60, 1.0),
+    whiskerLength: numOr(raw?.whiskerLength, 0.0, 1.60, isDog ? 0.0 : 1.0),
     eyebrowStyle,
     blushAlways: Boolean(raw?.blushAlways),
     blushScale: numOr(raw?.blushScale, 0.50, 1.60, 1.0),
     bodyChubbiness: numOr(raw?.bodyChubbiness, 0.80, 1.25, 1.0),
+    muzzleScale: numOr(raw?.muzzleScale, 0.70, 1.40, 1.0),
   };
 }
 
@@ -284,7 +308,26 @@ export function isLightColor(hex: string): boolean {
   return parseHexLuminance(hex) > 0.48;
 }
 
+/** Mixes a #rgb/#rrggbb colour toward white (amt > 0) or black (amt < 0). */
+export function shadeHex(hex: string, amt: number): string {
+  const m = hex.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!m) return hex;
+  let h = m[1];
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  const t = amt >= 0 ? 255 : 0;
+  const k = Math.min(1, Math.abs(amt));
+  const ch = (i: number) => {
+    const v = parseInt(h.slice(i, i + 2), 16);
+    return Math.round(v + (t - v) * k)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${ch(0)}${ch(2)}${ch(4)}`;
+}
+
 export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
+  const species = resolveSpecies(raw);
+  const isDog = species === 'dog';
   const fur = raw.furColor || '#f2a452';
   const darkBase = !isLightColor(fur);
   const pattern: CatPattern = raw.pattern || 'solid';
@@ -297,6 +340,7 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
   return {
     id: raw.id,
     name: raw.name || raw.id,
+    species,
     isDarkBase: darkBase,
     furColor: fur,
     furSecondaryColor: raw.furSecondaryColor || fur,
@@ -315,12 +359,16 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
       raw.calicoPatchColor || (pattern === 'calico' ? '#3a3533' : null),
     earOuterColor: raw.earOuterColor || raw.maskColor || fur,
     earTipColor: raw.earTipColor || null,
-    earInnerColor: raw.earInnerColor || (darkBase ? null : '#efc4c8'),
+    earInnerColor: raw.earInnerColor || (darkBase || isDog ? null : '#efc4c8'),
     earTuftColor: raw.earTuftColor || null,
     tailColor: raw.tailColor || raw.earOuterColor || raw.maskColor || fur,
     tailTipColor: raw.tailTipColor || raw.earTipColor || raw.tailColor || fur,
     tailFluffy: Boolean(raw.tailFluffy),
     tailStripes: Boolean(raw.tailStripes || pattern === 'tabby'),
+    tailCurl: Boolean(raw.tailCurl),
+    muzzleColor: isDog
+      ? raw.muzzleColor || raw.bellyBibColor || (fur.startsWith('#') ? shadeHex(fur, darkBase ? 0.22 : 0.42) : fur)
+      : null,
     eyeColorTop: raw.eyeColorTop || '#5a94d6',
     eyeColorBottom: raw.eyeColorBottom || raw.eyeColorTop || '#a3d2f2',
     rightEyeColorTop: raw.rightEyeColorTop || raw.eyeColorTop || '#5a94d6',
@@ -335,7 +383,14 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
     eyeRimColor: raw.eyeRimColor || (darkBase ? null : 'rgba(42, 46, 58, 0.78)'),
     squintColor: raw.squintColor || (darkBase ? raw.eyeColorTop || '#d4f044' : '#2c2928'),
     squintGlowColor: raw.squintGlowColor || null,
-    noseColor: raw.noseColor !== undefined ? (raw.noseColor || null) : (darkBase ? null : '#ee8e9e'),
+    noseColor:
+      raw.noseColor !== undefined
+        ? (raw.noseColor || null)
+        : isDog
+          ? '#2a2220'
+          : darkBase
+            ? null
+            : '#ee8e9e',
     mouthColor: raw.mouthColor || (darkBase ? null : 'rgba(72, 68, 76, 0.78)'),
     blushColor: raw.blushColor || (darkBase ? null : '#f492a6'),
     whiskerColor:
@@ -358,35 +413,105 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
   };
 }
 
+/** Id of the pet shown on first run and whenever a saved pet id no longer exists. */
+export const DEFAULT_PET_ID = 'golden-retriever';
+
+// KuroDog built-ins. Both are drawn by the same procedural 2D / 3D renderers as the original
+// KuroCat skins; `species: 'dog'` switches on the muzzle, dog nose/mouth and dog tail behaviour.
 export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
   {
-    id: 'black',
-    name: '小黑猫',
-    emoji: '🐈‍⬛',
+    id: 'golden-retriever',
+    name: 'Golden Retriever',
+    emoji: '🐕',
     builtin: true,
-    furColor: '#141314',
-    eyeColorTop: '#d4f044',
-    accentColor: '#d2f244',
-    accentSideColor: '#8cb014',
+    species: 'dog',
+    furColor: '#d9a14a',
+    furSecondaryColor: '#c88a36',
+    outlineColor: '#6e4a22',
+    legLineColor: 'rgba(110, 74, 34, 0.55)',
+    pattern: 'solid',
+    bellyBibColor: '#f4dfb4',
+    muzzleColor: '#f6e3bd',
+    earOuterColor: '#b87a2c',
+    earTipColor: '#a86c24',
+    tailColor: '#d39a45',
+    tailTipColor: '#e8bd72',
+    tailFluffy: true,
+    eyeColorTop: '#3e2210',
+    eyeColorBottom: '#7a4a22',
+    pupilColor: '#140a05',
+    eyeCatchlight: true,
+    eyeRimColor: 'rgba(60, 34, 14, 0.85)',
+    squintColor: '#4a2c14',
+    noseColor: '#2a1c16',
+    mouthColor: 'rgba(78, 44, 24, 0.9)',
+    blushColor: '#f2a28c',
+    eyebrowColor: '#9a6326',
+    armColor: '#d9a14a',
+    pawColor: '#e9bc6c',
+    pawOutlineColor: '#6e4a22',
+    earShape: 'floppy',
+    earScale: 1.08,
+    eyeScale: 0.9,
+    muzzleScale: 1.1,
+    eyeTilt: -0.18,
+    eyeOffsetY: -0.25,
+    pupilShape: 'round',
+    pupilScale: 1.1,
+    noseShape: 'round',
+    noseScale: 1.0,
+    mouthShape: 'open',
+    whiskerLength: 0,
+    eyebrowStyle: 'worried',
+    bodyChubbiness: 1.04,
+    accentColor: '#ffc65c',
+    accentSideColor: '#c88a36',
   },
   {
-    id: 'ragdoll',
-    name: '布偶猫',
-    emoji: '🐱',
+    id: 'indie',
+    name: 'Indie',
+    emoji: '🐶',
     builtin: true,
-    furColor: '#fbf9f3',
-    eyeColorTop: '#2c5594',
-    accentColor: '#7ac7ff',
-    accentSideColor: '#4690d8',
-  },
-  {
-    id: 'dafeiyu',
-    name: '大肥鱼',
-    emoji: '🐳',
-    builtin: true,
-    furColor: '#2957a4',
-    eyeColorTop: '#2563eb',
-    accentColor: '#5cc8ff',
-    accentSideColor: '#2563eb',
+    species: 'dog',
+    furColor: '#c98f55',
+    furSecondaryColor: '#b67b42',
+    outlineColor: '#5e3d22',
+    legLineColor: 'rgba(94, 61, 34, 0.55)',
+    pattern: 'solid',
+    bellyBibColor: '#fbf5ea',
+    muzzleColor: '#a8703f',
+    earOuterColor: '#b57a45',
+    earTipColor: '#8a5a30',
+    earInnerColor: '#ecc6a4',
+    tailColor: '#c48a50',
+    tailTipColor: '#fbf5ea',
+    tailCurl: true,
+    eyeColorTop: '#4a2a10',
+    eyeColorBottom: '#9a6428',
+    pupilColor: '#120a05',
+    eyeCatchlight: true,
+    eyeRimColor: 'rgba(50, 30, 14, 0.88)',
+    squintColor: '#3e2612',
+    noseColor: '#1e1614',
+    mouthColor: 'rgba(60, 34, 20, 0.9)',
+    blushColor: '#f0a088',
+    eyebrowColor: '#7a4c26',
+    armColor: '#c98f55',
+    pawColor: '#fbf5ea',
+    pawOutlineColor: '#5e3d22',
+    earShape: 'tipped',
+    earScale: 1.08,
+    eyeScale: 0.98,
+    eyeAspect: 0.9,
+    eyeOffsetY: -0.25,
+    pupilShape: 'round',
+    pupilScale: 1.12,
+    noseShape: 'round',
+    mouthShape: 'blep',
+    whiskerLength: 0,
+    eyebrowStyle: 'soft',
+    bodyChubbiness: 0.96,
+    accentColor: '#ff9f43',
+    accentSideColor: '#c46a1c',
   },
 ];
