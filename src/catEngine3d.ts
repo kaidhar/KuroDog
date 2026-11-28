@@ -975,6 +975,8 @@ export class KuroCatEngine3D {
   private readonly tmpLockN2 = new THREE.Vector3();
   private readonly tmpLockD = new THREE.Vector3();
   // Dog legs: thicker front legs that reach the floor in front of the chest, bigger paws
+  /** 0..1, eases in while the left paw is on the desk mouse (dog shoulder slides out and down). */
+  private mouseReachW = 0;
   private armR0 = 0.118;
   private armR1 = 0.082;
   private armTuckThin = 0.76;
@@ -1376,6 +1378,7 @@ export class KuroCatEngine3D {
     new THREE.Vector3(),
   ];
   private readonly tmpPawLocal = new THREE.Vector3();
+  private readonly tmpReachShoulder = new THREE.Vector3();
   private readonly tmpPawQuatBase = new THREE.Quaternion();
   private readonly tmpPawQuatPriv = new THREE.Quaternion();
   private readonly tmpPawEuler = new THREE.Euler();
@@ -6100,7 +6103,7 @@ export class KuroCatEngine3D {
     if (scruff > 0.08) targetShift = -this.scruffSwing * 0.19 * scruff;
     else if (peekWanted) targetShift = 0;
     else if (gamepadHolding) targetShift = clamp(this.gpStickX * 0.15, -0.18, 0.18);
-    else if (mousing) targetShift = -0.24;
+    else if (mousing) targetShift = this.isDog ? -0.36 : -0.24;
     else if (striking && striking.keyId) {
       const kt = this.desk.keyTopWorld(striking.keyId, this.tmpV1);
       targetShift = clamp((kt.x - 0.14) * 0.15, -0.22, 0.22);
@@ -7003,9 +7006,17 @@ export class KuroCatEngine3D {
     updatePaw(this.paws.R, false);
 
     const scruffBlend = scruff * peekCalm;
+    this.mouseReachW += ((mousing && this.isDog ? 1 : 0) - this.mouseReachW) * Math.min(1, dt * 7);
     for (const arm of this.arms) {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
-      this.attachLocal(arm.shoulderLocal, arm.shoulder);
+      if (arm.s < 0 && this.mouseReachW > 0.001) {
+        // A dog reaching for the mouse leads with its whole shoulder: the leg starts further out and
+        // lower on the chest, so it reads as a leg stretched to the side, not a tube from the sternum.
+        this.tmpPawLocal.copy(arm.shoulderLocal).lerp(this.tmpReachShoulder.set(arm.s * 0.5, 0.84, 0.4), this.mouseReachW);
+        this.attachLocal(this.tmpPawLocal, arm.shoulder);
+      } else {
+        this.attachLocal(arm.shoulderLocal, arm.shoulder);
+      }
       arm.hand.copy(pawTrack.pos);
 
       const tuck = pawTrack.tuckWeight;
@@ -7034,6 +7045,18 @@ export class KuroCatEngine3D {
           peekCalm,
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
+
+      if (arm.s < 0 && this.mouseReachW > 0.001) {
+        // Dog on the mouse: the upper leg drops from the shoulder and the forearm lies along the desk to
+        // the paw, the way a dog paws at something beside it, instead of a straight tube in the air.
+        const w = this.mouseReachW * peekCalm;
+        this.tmpArmOff.copy(arm.shoulder).lerp(arm.hand, 0.3);
+        this.tmpArmOff.y = mix(arm.shoulder.y, arm.hand.y, 0.78);
+        arm.c1.lerp(this.tmpArmOff, w);
+        this.tmpArmOff.copy(arm.shoulder).lerp(arm.hand, 0.68);
+        this.tmpArmOff.y = arm.hand.y + 0.05;
+        arm.c2.lerp(this.tmpArmOff, w);
+      }
 
       if (peek > 0.004) {
         // Route the wrist horizontally straight from behind the monitor bezel into the paw so the bezel
@@ -7064,6 +7087,7 @@ export class KuroCatEngine3D {
         // Cute chubby plush kitten arms (keep wrist plump & flush across bezel in Edge-Peek!)
         (u) =>
           mix(this.armR0, mix(this.armR1, 0.094, peek), smoothstep(0.0, 0.88, u)) *
+          (arm.s < 0 ? 1 + 0.18 * this.mouseReachW * (1 - u * 0.5) : 1) *
           mix(1.0, this.armTuckThin, tuck * (1 - u * 0.4)) *
           mix(1.0, 0.88, scruffBlend * (1 - u * 0.35)) *
           mix(1.0, 0.96, peek),

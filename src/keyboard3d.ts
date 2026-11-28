@@ -1991,10 +1991,11 @@ export class KeyboardAndMouse3D {
       .set(-(W + this.padWidth) / 2 - 0.052, 0, padCenterDepth(D, this.padDepth))
       .applyQuaternion(this.boardGroup.quaternion)
       .add(this.boardGroup.position);
+    // Mouse sits beside the keyboard's back half, closer to the pet, so the reaching leg stays short.
     this.mouseHome.set(
       layoutId === '108' ? -1.46 : layoutId === '98' ? -1.32 : -1.16,
       0.015,
-      0.96,
+      0.84,
     );
     this.tabletHome.set(
       layoutId === '108' ? -1.56 : layoutId === '98' ? -1.42 : -1.26,

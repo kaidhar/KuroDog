@@ -10,6 +10,7 @@
 // window.kuroPreview exposes helpers for scripted captures:
 //   typeBurst(count, gapMs) -> Promise<void>
 //   setPrivacy(on)
+//   mouseWiggle(ms, stepMs)
 //   privacyType(count, gapMs) -> Promise<void>
 import { KuroCatEngine } from './catEngine';
 import { DEFAULT_BUILTIN_CATS, type CatSkinConfig } from './catSkins';
@@ -71,6 +72,18 @@ const api = {
   setPrivacy(on: boolean): void {
     engine2d.setPrivacyMode(on);
     engine3d?.setPrivacyMode(on);
+  },
+  /** Sweeps the global cursor in a slow loop so the pet reaches for its desk mouse. */
+  async mouseWiggle(ms = 1500, stepMs = 30): Promise<void> {
+    const t0 = performance.now();
+    for (let t = 0; performance.now() - t0 < ms; t += stepMs) {
+      const a = t / 400;
+      const nx = 0.5 + 0.25 * Math.cos(a);
+      const ny = 0.5 + 0.18 * Math.sin(a * 1.3);
+      engine2d.onGlobalMouseMove(nx, ny);
+      engine3d?.onGlobalMouseMove(nx, ny);
+      await sleep(stepMs);
+    }
   },
   async privacyType(count = 8, gapMs = 90): Promise<void> {
     for (let i = 0; i < count; i++) {
