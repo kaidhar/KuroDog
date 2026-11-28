@@ -424,65 +424,12 @@ export function resolveCustomSkin(raw: CatSkinConfig): ResolvedSkin {
 }
 
 /** Id of the pet shown on first run and whenever a saved pet id no longer exists. */
-export const DEFAULT_PET_ID = 'golden-retriever';
+export const DEFAULT_PET_ID = 'indie';
 
-// KuroDog built-ins. Both are drawn by the same procedural 2D / 3D renderers as the original
+// KuroDog built-ins: the Indie only for now (the Golden Retriever is parked; its skin is in commit
+// dacdb17 and the fluffy-coat renderer still supports it). Drawn by the same procedural 2D / 3D renderers as the original
 // KuroCat skins; `species: 'dog'` switches on the muzzle, dog nose/mouth and dog tail behaviour.
 export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
-  {
-    // Fluffy light-golden puppy: feathered drop ears, cream chest ruff, white muzzle, plume tail
-    id: 'golden-retriever',
-    name: 'Golden Retriever',
-    emoji: '🐕',
-    builtin: true,
-    species: 'dog',
-    coat: 'fluffy',
-    furColor: '#e3b46e',
-    furSecondaryColor: '#d9a660',
-    outlineColor: '#8a5e2c',
-    legLineColor: 'rgba(138, 94, 44, 0.45)',
-    pattern: 'solid',
-    bellyBibColor: '#f5e2bb',
-    muzzleColor: '#fcf4e4',
-    earOuterColor: '#d9a457',
-    earTipColor: '#c98f45',
-    tailColor: '#e0ad66',
-    tailTipColor: '#f1d39d',
-    tailFluffy: true,
-    eyeColorTop: '#3a1c0a',
-    eyeColorBottom: '#9a561c',
-    pupilColor: '#120804',
-    eyeCatchlight: true,
-    eyeRimColor: 'rgba(40, 22, 10, 0.92)',
-    squintColor: '#4a2c14',
-    noseColor: '#1c1412',
-    mouthColor: 'rgba(70, 36, 22, 0.92)',
-    blushColor: '#f2a28c',
-    eyebrowColor: '#c08a45',
-    armColor: '#e3b46e',
-    pawColor: '#ecc485',
-    pawOutlineColor: '#8a5e2c',
-    earShape: 'floppy',
-    earScale: 1.2,
-    eyeScale: 0.72,
-    eyeAspect: 1.02,
-    eyeSpacing: 1.2,
-    eyeOffsetY: 0.05,
-    pupilShape: 'round',
-    pupilScale: 1.25,
-    noseShape: 'wide',
-    noseScale: 1.8,
-    muzzleScale: 1.3,
-    muzzleLength: 0.8,
-    mouthShape: 'open',
-    mouthScale: 1.35,
-    whiskerLength: 0,
-    eyebrowStyle: 'soft',
-    headWidth: 1.06,
-    bodyChubbiness: 1.02,
-    accentColor: '#ffc65c',
-    accentSideColor: '#c88a36',
-  },
   {
     // Indian street dog: short fawn coat, white blaze and socks, dark muzzle mask, folded ears
     id: 'indie',

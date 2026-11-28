@@ -260,67 +260,14 @@ pub fn sanitize_cat_id(raw: &str) -> String {
 }
 
 /// Id of the pet shown on first run and whenever a saved pet id no longer exists.
-pub const DEFAULT_PET_ID: &str = "golden-retriever";
+pub const DEFAULT_PET_ID: &str = "indie";
 
-/// KuroDog built-ins: the Golden Retriever (default) and the Indie dog. Keep in sync with
+/// KuroDog built-ins: the Indie dog only for now (the Golden Retriever is parked; its skin is in
+/// commit dacdb17 and the fluffy-coat renderer still supports it). Keep in sync with
 /// `DEFAULT_BUILTIN_CATS` in src/catSkins.ts.
 pub fn builtin_cats() -> Vec<CatSkinConfig> {
     let s = |v: &str| Some(v.to_string());
     vec![
-        CatSkinConfig {
-            id: "golden-retriever".to_string(),
-            name: "Golden Retriever".to_string(),
-            emoji: s("🐕"),
-            builtin: true,
-            species: s("dog"),
-            coat: s("fluffy"),
-            fur_color: "#e3b46e".to_string(),
-            fur_secondary_color: s("#d9a660"),
-            outline_color: s("#8a5e2c"),
-            leg_line_color: s("rgba(138, 94, 44, 0.45)"),
-            pattern: s("solid"),
-            belly_bib_color: s("#f5e2bb"),
-            muzzle_color: s("#fcf4e4"),
-            ear_outer_color: s("#d9a457"),
-            ear_tip_color: s("#c98f45"),
-            tail_color: s("#e0ad66"),
-            tail_tip_color: s("#f1d39d"),
-            tail_fluffy: Some(true),
-            eye_color_top: "#3a1c0a".to_string(),
-            eye_color_bottom: s("#9a561c"),
-            pupil_color: s("#120804"),
-            eye_catchlight: Some(true),
-            eye_rim_color: s("rgba(40, 22, 10, 0.92)"),
-            squint_color: s("#4a2c14"),
-            nose_color: s("#1c1412"),
-            mouth_color: s("rgba(70, 36, 22, 0.92)"),
-            blush_color: s("#f2a28c"),
-            eyebrow_color: s("#c08a45"),
-            arm_color: s("#e3b46e"),
-            paw_color: s("#ecc485"),
-            paw_outline_color: s("#8a5e2c"),
-            ear_shape: s("floppy"),
-            ear_scale: Some(1.2),
-            eye_scale: Some(0.72),
-            eye_aspect: Some(1.02),
-            eye_spacing: Some(1.2),
-            eye_offset_y: Some(0.05),
-            pupil_shape: s("round"),
-            pupil_scale: Some(1.25),
-            nose_shape: s("wide"),
-            nose_scale: Some(1.8),
-            muzzle_scale: Some(1.3),
-            muzzle_length: Some(0.8),
-            mouth_shape: s("open"),
-            mouth_scale: Some(1.35),
-            whisker_length: Some(0.0),
-            eyebrow_style: s("soft"),
-            head_width: Some(1.06),
-            body_chubbiness: Some(1.02),
-            accent_color: s("#ffc65c"),
-            accent_side_color: s("#c88a36"),
-            ..Default::default()
-        },
         CatSkinConfig {
             id: "indie".to_string(),
             name: "Indie".to_string(),
@@ -1086,9 +1033,9 @@ mod tests {
     }
 
     #[test]
-    fn builtins_are_the_two_dogs_and_default_exists() {
+    fn builtin_is_the_indie_and_default_exists() {
         let ids: Vec<String> = builtin_cats().into_iter().map(|c| c.id).collect();
-        assert_eq!(ids, vec!["golden-retriever".to_string(), "indie".to_string()]);
+        assert_eq!(ids, vec!["indie".to_string()]);
         assert!(ids.iter().any(|id| id == DEFAULT_PET_ID));
         for c in builtin_cats() {
             assert_eq!(c.species.as_deref(), Some("dog"));

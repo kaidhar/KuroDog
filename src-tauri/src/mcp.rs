@@ -1822,7 +1822,7 @@ fn tool_definitions() -> Value {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "catBreed": { "type": "string", "description": "Active skin ID to switch to (e.g. 'golden-retriever', 'indie', or a custom ID)." },
+                    "catBreed": { "type": "string", "description": "Active skin ID to switch to (e.g. 'indie', or a custom ID)." },
                     "laoWuHandover": { "type": "boolean", "default": true, "description": "Play the Lao Wu handover animation when switching between built-in 3D cats (default: true)." },
                     "renderMode": { "type": "string", "enum": ["3d"], "description": "Visual engine mode. KuroDog is 3D-only." },
                     "collarColor": { "type": "string", "enum": ["none", "red", "blue", "pink", "green"], "description": "Optional 3D collar & gold bell color." },
@@ -3010,8 +3010,8 @@ mod tests {
             serde_json::from_str(resp["result"]["content"][0]["text"].as_str().unwrap())
                 .expect("valid JSON output");
         let cats = payload["cats"].as_array().expect("cats array");
-        // KuroDog ships exactly the two dogs as built-ins; the old cat / BigFish built-ins are gone.
-        assert!(cats.iter().any(|c| c["id"] == "golden-retriever" && c["builtin"] == json!(true)));
+        // KuroDog ships the Indie as its only built-in; the old cat / BigFish built-ins are gone.
+        assert!(!cats.iter().any(|c| c["id"] == "golden-retriever"));
         assert!(cats.iter().any(|c| c["id"] == "indie" && c["builtin"] == json!(true)));
         assert!(!cats
             .iter()
