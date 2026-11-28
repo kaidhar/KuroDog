@@ -480,7 +480,7 @@ export const DEFAULT_BUILTIN_CATS: CatSkinConfig[] = [
     muzzleLength: 1.5,
     mouthShape: 'smile',
     whiskerLength: 0,
-    eyebrowStyle: 'worried',
+    eyebrowStyle: 'soft',
     headWidth: 0.9,
     bodyChubbiness: 0.84,
     accentColor: '#ff9f43',

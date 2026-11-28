@@ -317,7 +317,7 @@ pub fn builtin_cats() -> Vec<CatSkinConfig> {
             muzzle_length: Some(1.5),
             mouth_shape: s("smile"),
             whisker_length: Some(0.0),
-            eyebrow_style: s("worried"),
+            eyebrow_style: s("soft"),
             head_width: Some(0.9),
             body_chubbiness: Some(0.84),
             accent_color: s("#ff9f43"),

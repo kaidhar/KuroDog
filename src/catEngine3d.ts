@@ -1289,6 +1289,13 @@ export class KuroCatEngine3D {
 
   private strokes: number[] = [];
   private excite = 0;
+  // Dog typing joy: keyJoy jumps to 1 on each key and decays; joy is its smoothed follow (ears, brows, head);
+  // pantAmt opens a panting mouth with the tongue out as typing speeds up, and closes it again when you stop.
+  private keyJoy = 0;
+  private joy = 0;
+  private pantAmt = 0;
+  private pantPhase = 0;
+  private dogMouthLayout = { mouthY: 0, mouthZ: 0, sc: 1, openTongueY: 0, openTongueZ: 0, restTongueY: 0, restTongueZ: 0 };
   private tailPhase = 0;
   private annoy = 0;
   private lastPoke = -100;
@@ -2631,6 +2638,15 @@ export class KuroCatEngine3D {
     this.dogMouthMesh.rotation.x = 0.42;
     this.dogMouthMesh.scale.setScalar(sc);
     const tongueY = open ? mY - 0.04 * sc : mY - 0.002;
+    this.dogMouthLayout = {
+      mouthY: mY + 0.004,
+      mouthZ,
+      sc,
+      openTongueY: mY - 0.058 * sc,
+      openTongueZ: this.surfaceZ(0, mY - 0.07 * sc) + 0.03,
+      restTongueY: mY - 0.002,
+      restTongueZ: this.surfaceZ(0, mY - 0.032) + 0.02,
+    };
     this.blepMesh.position.set(0, tongueY, this.surfaceZ(0, tongueY - 0.03) + (open ? 0.03 : 0.02));
     this.blepMesh.rotation.x = 0.36;
     if (open) {
@@ -4674,8 +4690,10 @@ export class KuroCatEngine3D {
 
     this.lastKey = this.elapsed;
     this.strokes.push(this.elapsed);
+    if (this.isDog) this.keyJoy = 1;
     const burst = this.strokes.filter((s) => this.elapsed - s < 0.18).length;
-    if (burst >= 4) {
+    // A cat gets cross at key mashing; a dog just gets more excited (see keyJoy / pantAmt).
+    if (burst >= 4 && !this.isDog) {
       this.pokeAnnoy(0.32);
     }
 
@@ -5752,6 +5770,16 @@ export class KuroCatEngine3D {
     this.strokes = this.strokes.filter((s) => t - s < 1.0);
     const cps = this.strokes.length;
     this.excite += (Math.min(1, cps / 7.5) - this.excite) * approach(7.5, dt);
+    if (this.isDog) {
+      this.keyJoy *= Math.exp(-dt * 6);
+      this.joy += (this.keyJoy - this.joy) * approach(16, dt);
+      const typingNow = t - this.lastKey < 0.9 && !this.privacyMode && this.sleepAmt < 0.3;
+      const pantTarget = typingNow ? clamp((this.excite - 0.1) / 0.45, 0, 1) : 0;
+      this.pantAmt += (pantTarget - this.pantAmt) * approach(pantTarget > this.pantAmt ? 4 : 1.4, dt);
+      this.pantPhase += dt * mix(8, 13, this.excite);
+    } else {
+      this.keyJoy = this.joy = this.pantAmt = 0;
+    }
 
     const previewWanted = !this.privacyMode && this.peekPreviewEdge !== 'none';
     // Dogs are not carried by the scruff: dragging just moves the window, no dangling pose.
@@ -5900,7 +5928,7 @@ export class KuroCatEngine3D {
 
     // Grumpy annoyance state
     if (!this.privacyMode && !this.asleep && !scruffWanted) {
-      if (cps > 8.5) {
+      if (cps > 8.5 && !this.isDog) {
         this.pokeAnnoy((cps - 8.5) * 0.055 * dt);
       } else if (this.isCross && t - this.lastKey < 0.9 && cps >= 4) {
         this.lastPoke = t;
@@ -6339,7 +6367,7 @@ export class KuroCatEngine3D {
         ? Math.sin((1 - dizzyRem / 0.42) * Math.PI * 6) * 0.24 * (dizzyRem / 0.42)
         : 0;
 
-    this.headRot.pitch = this.sPitch.step(targetPitch, dt);
+    this.headRot.pitch = this.sPitch.step(targetPitch, dt) + (this.isDog ? 0.045 * this.joy : 0);
     this.headRot.yaw = this.sYaw.step(targetYaw, dt);
     this.headRot.roll = this.sRoll.step(targetRoll, dt) + wakeShake + this.boopShake + dizzyRecoveryShake;
 
@@ -6376,6 +6404,31 @@ export class KuroCatEngine3D {
       this.blepMesh.visible = this.tongueOut;
       this.philtrumTube.mesh.visible = this.mouthEnabled && this.isDog;
       this.dogMouthMesh.visible = this.mouthEnabled && this.isDog && this.currentContour.mouthShape === 'open';
+      if (this.isDog && this.mouthEnabled && this.currentContour.mouthShape !== 'open') {
+        // Happy pant while typing: the mouth opens under the smile and the tongue hangs out, bobbing with each breath.
+        const L = this.dogMouthLayout;
+        const p = this.pantAmt;
+        const breath = 0.5 + 0.5 * Math.sin(this.pantPhase);
+        const open = p > 0.03;
+        this.dogMouthMesh.visible = open;
+        if (open) {
+          this.dogMouthMesh.position.set(0, L.mouthY, L.mouthZ);
+          this.dogMouthMesh.scale.set(L.sc * mix(0.8, 1.25, p), L.sc * mix(0.3, 1.4, p) * (0.88 + 0.12 * breath), 1);
+        }
+        this.blepMesh.visible = open || this.tongueOut;
+        if (open) {
+          this.blepMesh.position.set(0, mix(L.restTongueY, L.openTongueY, p) - 0.008 * breath * p, mix(L.restTongueZ, L.openTongueZ, p));
+          this.blepMesh.scale.set(mix(1.4, 1.75, p) * L.sc, mix(1.0, 3.2, p) * L.sc * (0.92 + 0.08 * breath), 1);
+          this.blepMesh.rotation.x = 0.36;
+        } else if (this.tongueOut) {
+          this.blepMesh.position.set(0, L.restTongueY, L.restTongueZ);
+          this.blepMesh.scale.set(1.35 * L.sc, 1.55 * L.sc, 1);
+        }
+      }
+    }
+    if (this.isDog) {
+      // Brows lift with each key and while panting: interested and happy, not worried.
+      this.eyebrowMesh.position.y = 0.016 * this.joy + 0.01 * this.pantAmt;
     }
     const treatTongueLick = this.treatPhase === 'licking' ? 0.52 + 0.48 * Math.sin(this.treatLickPhase) : 0;
     const treatAfterglowLip =
@@ -6470,8 +6523,8 @@ export class KuroCatEngine3D {
           0.04,
         );
       } else {
-        e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick);
-        e.group.rotation.x = -0.06 - cross * 0.14 - this.yawnAmt * 0.16 + curious * 0.10;
+        e.group.rotation.z = -e.s * (e.tilt + airplaneFold - earState * 0.28 + flick - 0.16 * this.joy);
+        e.group.rotation.x = -0.06 - cross * 0.14 - this.yawnAmt * 0.16 + curious * 0.10 + 0.12 * this.joy;
         e.group.position.set(
           e.s * (this.earMountX + cross * 0.06 + scruff * 0.02),
           this.earMountY - cross * 0.045 - groomPress * 0.035,
