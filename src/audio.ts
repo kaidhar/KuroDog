@@ -49,6 +49,9 @@ class CatAudio {
   private ctx: AudioContext | null = null;
   private enabled = true;
   private idlePurrEnabled = false;
+  // Dog skins don't purr or yowl: the purr loop stays silent and the tail-poke yowl
+  // falls back to the short synthesized flick chirp.
+  private dogVoice = false;
   private typingSoundEnabled = false;
   private masterVolume = 1.0;
   private muted = false;
@@ -171,6 +174,16 @@ class CatAudio {
       }
       this.stopTailPokeYowl();
       this.stopHandoverYowl();
+    }
+  }
+
+  public setDogVoice(isDog: boolean): void {
+    const next = Boolean(isDog);
+    if (next === this.dogVoice) return;
+    this.dogVoice = next;
+    if (next) {
+      this.setPurrIntensity(0);
+      this.stopTailPokeYowl();
     }
   }
 
@@ -974,7 +987,7 @@ class CatAudio {
    * `tone`: 'normal' (head pet), 'chin' (deeper warm chest purr), 'knead' (gentle soft purr).
    */
   public setPurrIntensity(intensity: number, tone: 'normal' | 'chin' | 'knead' = 'normal'): void {
-    const toneAllowed = tone === 'knead' ? this.idlePurrEnabled : this.enabled;
+    const toneAllowed = !this.dogVoice && (tone === 'knead' ? this.idlePurrEnabled : this.enabled);
     const target = toneAllowed && !this.isEffectivelyMuted() ? Math.max(0, Math.min(1, intensity)) : 0;
     if (target <= 0.01 && !this.graphReady) return;
     if (Math.abs(target - this.currentIntensity) < 0.005 && tone === this.currentPurrTone) return;
@@ -1168,7 +1181,7 @@ class CatAudio {
     if (!ctx) return;
 
     try {
-      if (escalated) {
+      if (escalated && !this.dogVoice) {
         if (this.tailYowlBuffer) {
           this.playDecodedTailYowlBuffer(ctx, this.tailYowlBuffer);
           return;
@@ -1185,7 +1198,7 @@ class CatAudio {
             return;
           }
         }
-      } else {
+      } else if (!this.dogVoice) {
         // Prewarm the "老吴~" yowl buffer on poke #1/#2 so poke #3 fires with 0ms latency!
         this.prewarmTailPokeYowlBuffer(ctx);
       }
