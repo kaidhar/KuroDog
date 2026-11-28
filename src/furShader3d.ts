@@ -83,6 +83,12 @@ export interface FurPalette3D {
   accentSide: string;
   /** Dog snout colour (species 'dog' only; null hides the snout). */
   muzzleColor?: string | null;
+  /** Dogs: paw colour runs up the lower legs as socks (0 off, 1 on). */
+  sockAmt?: number;
+  /** Dogs: strength of the fine fur-strand texture (0 = smooth vinyl, cats). */
+  furStrand?: number;
+  /** Dogs: a dark muzzle mask fades into the coat up the nose bridge (0..1). */
+  maskFade?: number;
 }
 
 function parseRgbOrHexColor(raw: string | undefined | null, fallbackHex: string): { hex: string; opacity?: number } {
@@ -358,6 +364,8 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
       const whiskerParsed = parseRgbOrHexColor(skin.whiskerColor, isDark ? '#d8dce4' : '#7f7268');
       const blushParsed = skin.blushColor ? parseRgbOrHexColor(skin.blushColor, '#f4889e').hex : null;
       const isDog = resolveSpecies(skin) === 'dog';
+      const fluffy = isDog && String(skin.coat || '').toLowerCase() === 'fluffy';
+      const pawHex = parseRgbOrHexColor(skin.pawColor || furHex, '#faf8f2').hex;
       const dogMuzzle = isDog
         ? parseRgbOrHexColor(
             skin.muzzleColor || skin.bellyBibColor,
@@ -396,7 +404,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         blush: blushParsed,
         inner: parseRgbOrHexColor(skin.earInnerColor, isDog ? furHex : '#f0bcc0').hex,
         stripes: pat === 'tabby' ? 1 : 0,
-        muzzle: pat === 'tabby' || pat === 'bicolor' || pat === 'tuxedo' ? 1 : 0,
+        muzzle: pat === 'tabby' || pat === 'bicolor' || pat === 'tuxedo' || fluffy ? 1 : 0,
         bib: skin.bellyBibColor || pat === 'bicolor' || pat === 'tuxedo' ? 1 : 0,
         calico: pat === 'calico' ? 1 : 0,
         tuxedo: pat === 'tuxedo' || pat === 'bicolor' ? 1 : 0,
@@ -435,6 +443,12 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         accentRight,
         accentSide,
         muzzleColor: dogMuzzle,
+        sockAmt: isDog && pawHex.toLowerCase() !== furHex.toLowerCase() ? 1 : 0,
+        furStrand: isDog ? (fluffy ? 1 : 0.5) : 0,
+        maskFade:
+          isDog && dogMuzzle && new THREE.Color(dogMuzzle).getHSL({ h: 0, s: 0, l: 0 }).l < c.getHSL({ h: 0, s: 0, l: 0 }).l - 0.15
+            ? 0.6
+            : 0,
       };
   }
 }
@@ -468,6 +482,9 @@ export class FurShaderSystem {
       uIsDarkFur: { value: 1.0 },
       uPawColor: { value: new THREE.Color('#151417') },
       uMuzzleCol: { value: new THREE.Color('#f3dcae') },
+      uSockAmt: { value: 0 },
+      uFurStrand: { value: 0 },
+      uMaskFade: { value: 0 },
       uEarOuter: { value: new THREE.Color('#141315') },
       uEarOuterAmt: { value: 0 },
       uEarTip: { value: new THREE.Color('#141315') },
@@ -610,7 +627,7 @@ export class FurShaderSystem {
 
     const fragmentShader = `
       uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uEarTip, uArmColor, uTailBase, uTailTip, uMuzzleCol;
-      uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uEarOuterAmt, uEarTipAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes;
+      uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uEarOuterAmt, uEarTipAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes, uSockAmt, uFurStrand, uMaskFade;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
       uniform vec4 uSpotCol[${MAX_CUSTOM_SPOTS}];
@@ -635,6 +652,16 @@ export class FurShaderSystem {
         float r = w * mix(1.0, taper, h);
         return 1.0 - smoothstep(r * 0.84, r, length(p - a - ab * h));
       }
+      float hash12(vec2 q) {
+        return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float vnoise(vec2 q) {
+        vec2 i = floor(q);
+        vec2 f = fract(q);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+                   mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x), u.y);
+      }
       float rings(float x, float n, float fill) {
         float f = fract(x * n);
         float d = abs(f - 0.5);
@@ -644,8 +671,10 @@ export class FurShaderSystem {
       void main() {
         vec3 col = uFur;
         #ifdef SNOUT
-          // Dog snout: muzzle colour, a touch darker toward the chin underside
+          // Dog snout: muzzle colour, a touch darker toward the chin underside; a dark mask
+          // (uMaskFade > 0) fades into the coat colour up the bridge of the nose
           col = uMuzzleCol * mix(0.9, 1.0, smoothstep(-0.7, 0.2, vRest.y));
+          col = mix(col, uFur, uMaskFade * smoothstep(0.15, 0.95, vRest.y) * smoothstep(-0.2, 0.6, vRest.z));
         #endif
         vec3 p = vRest;
         float light = 0.0, dark = 0.0, inner = 0.0, point = 0.0;
@@ -820,6 +849,8 @@ export class FurShaderSystem {
           #endif
           #ifdef ARM
             col = mix(col, uArmColor, uArmColorAmt * smoothstep(0.04, 0.28, vAlong));
+            // Dog socks: the paw colour runs up the lower leg
+            col = mix(col, uPawColor, uSockAmt * smoothstep(0.68, 0.84, vAlong));
           #endif
           #ifdef TAIL
             col = mix(col, uTailBase, uTailBaseAmt * smoothstep(0.0, 0.24, vAlong));
@@ -897,6 +928,13 @@ export class FurShaderSystem {
           col = mix(col, uTailTip, smoothstep(0.70, 0.90, vAlong) * uTailTipAmt);
         #endif
 
+        // Dogs: soft fur clumps (value noise stretched along the hair direction); cats stay smooth vinyl
+        if (uFurStrand > 0.001) {
+          vec2 fq = vec2(p.x * 9.0 + p.z * 6.0, p.y * 4.5 + p.z * 2.0);
+          float clump = vnoise(fq) * 0.65 + vnoise(fq * 2.3 + 7.1) * 0.35;
+          col *= 1.0 + uFurStrand * 0.09 * (clump - 0.5);
+        }
+
         // Designer-vinyl / soft matte-velvet 3D studio lighting (inspired by KuroCat app icon — ZERO KeyCat white outline!)
         vec3 n = normalize(vNormal);
         vec3 v = normalize(vViewDir);
@@ -962,6 +1000,9 @@ export class FurShaderSystem {
     setColor('uInner', p.inner);
     setColor('uPawColor', p.paw);
     if (p.muzzleColor) setColor('uMuzzleCol', p.muzzleColor);
+    this.uniforms.uSockAmt.value = p.sockAmt ?? 0;
+    this.uniforms.uFurStrand.value = p.furStrand ?? 0;
+    this.uniforms.uMaskFade.value = p.maskFade ?? 0;
     this.uniforms.uStripes.value = p.stripes;
     this.uniforms.uMuzzle.value = p.muzzle;
     this.uniforms.uBib.value = p.bib;
@@ -1035,4 +1076,101 @@ export class FurShaderSystem {
       metaArr[i].set(partCode, -(sp.rotation || 0), 0, 0);
     }
   }
+}
+
+/**
+ * One wavy, tapered fur lock (a flattened tube) for fluffy dog coats. Root at the origin,
+ * hanging down -Y with unit length, curling toward +Z, about 1 unit wide at the root.
+ * Instanced and placed by the engine on ears, chest ruff, cheeks, crown, flanks and tail.
+ */
+export function makeFurLockGeometry(segments = 10, radial = 10): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const along: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const cx = 0.1 * Math.sin(t * Math.PI * 1.35);
+    const cy = -t;
+    const cz = 0.24 * t * t;
+    // leaf-shaped lock: full width most of the way, then a soft rounded tip
+    const w = 0.5 * Math.pow(Math.max(0, 1 - Math.pow(t, 2.4)), 0.55) * (0.86 + 0.14 * Math.sin(Math.PI * Math.min(1, t * 1.5))) + 0.004;
+    const th = w * 0.55;
+    for (let j = 0; j < radial; j++) {
+      const a = (j / radial) * Math.PI * 2;
+      pos.push(cx + Math.cos(a) * w, cy, cz + Math.sin(a) * th);
+      along.push(t);
+    }
+  }
+  for (let i = 0; i < segments; i++) {
+    for (let j = 0; j < radial; j++) {
+      const a = i * radial + j;
+      const b = i * radial + ((j + 1) % radial);
+      const c = a + radial;
+      const d = b + radial;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('along', new THREE.Float32BufferAttribute(along, 1));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Material for instanced fur locks: per-instance colour (InstancedMesh.setColorAt), darker at the
+ * root and lighter toward the tip, with the same soft studio key light as the fur body shader.
+ */
+export function createFurLockMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: `
+      attribute float along;
+      varying float vAlong;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      varying vec3 vCol;
+      void main() {
+        vAlong = along;
+        vec4 local = vec4(position, 1.0);
+        vec3 nrm = normal;
+        #ifdef USE_INSTANCING
+          local = instanceMatrix * local;
+          nrm = normalize(transpose(inverse(mat3(instanceMatrix))) * nrm);
+          // Soft fur: shade mostly with the lock's outward direction (its local +Z, set to the body
+          // normal when placed) so overlapping locks read as soft clumps instead of faceted shards.
+          vec3 baseN = normalize(mat3(instanceMatrix) * vec3(0.0, 0.0, 1.0));
+          nrm = normalize(mix(nrm, baseN, 0.72));
+        #endif
+        #ifdef USE_INSTANCING_COLOR
+          vCol = instanceColor;
+        #else
+          vCol = vec3(1.0);
+        #endif
+        vNormal = normalize(normalMatrix * nrm);
+        vec4 mv = modelViewMatrix * local;
+        vViewDir = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      varying float vAlong;
+      varying vec3 vNormal;
+      varying vec3 vViewDir;
+      varying vec3 vCol;
+      void main() {
+        vec3 col = vCol * mix(0.8, 1.06, smoothstep(0.0, 0.75, vAlong));
+        vec3 n = normalize(vNormal);
+        vec3 v = normalize(vViewDir);
+        float ndv = clamp(abs(dot(n, v)), 0.0, 1.0);
+        float keyLit = dot(n, vec3(-0.2785, 0.7361, 0.6167));
+        float wrap = keyLit * 0.5 + 0.5;
+        col *= mix(0.8, 1.08, smoothstep(0.10, 0.92, wrap));
+        col += vec3(0.040, 0.034, 0.026) * max(0.0, keyLit) * 0.5;
+        col *= 1.0 - 0.18 * pow(1.0 - ndv, 2.0);
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }
+    `,
+  });
 }

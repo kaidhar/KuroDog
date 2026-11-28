@@ -19,6 +19,8 @@ import { HandoverStage, type HandoverStageHost } from './handoverStage';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatPhase, type TreatStatusSnapshot } from './treatTypes';
 import {
   FurShaderSystem,
+  createFurLockMaterial,
+  makeFurLockGeometry,
   resolveFurPalette3D,
   type FurPalette3D,
   type RenderStyle3D,
@@ -954,6 +956,29 @@ export class KuroCatEngine3D {
   private wagPhase = 0;
   private snout = { on: false, cy: -0.125, cz: 0.44, rx: 0.2, ry: 0.14, rz: 0.17 };
   private snoutMesh!: THREE.Mesh;
+  // Fluffy dog coat (coat: 'fluffy'): instanced wavy fur locks on ears, chest ruff, cheeks, crown,
+  // flanks and tail. Cat skins and short-coat dogs never create any.
+  private coatFluffy = false;
+  private readonly furLockGeo = makeFurLockGeometry();
+  private readonly furLockMat = createFurLockMaterial();
+  private furLockMeshes: THREE.InstancedMesh[] = [];
+  private readonly ruffGroup = new THREE.Group();
+  private tailLockMesh: THREE.InstancedMesh | null = null;
+  private tailLockSpec: Array<{ u: number; ang: number; len: number; wid: number }> = [];
+  private readonly tmpLockM = new THREE.Matrix4();
+  private readonly tmpLockX = new THREE.Vector3();
+  private readonly tmpLockY = new THREE.Vector3();
+  private readonly tmpLockZ = new THREE.Vector3();
+  private readonly tmpLockP = new THREE.Vector3();
+  private readonly tmpLockT = new THREE.Vector3();
+  private readonly tmpLockN1 = new THREE.Vector3();
+  private readonly tmpLockN2 = new THREE.Vector3();
+  private readonly tmpLockD = new THREE.Vector3();
+  // Dog legs: thicker front legs that reach the floor in front of the chest, bigger paws
+  private armR0 = 0.118;
+  private armR1 = 0.082;
+  private armTuckThin = 0.76;
+  private pawMul = 1;
   private noseGlint!: THREE.Mesh;
   private philtrumTube!: TaperTube3D;
   private dogMouthMesh!: THREE.Mesh;
@@ -1591,6 +1616,7 @@ export class KuroCatEngine3D {
     this.collarGroup.add(this.bellGroup);
     this.collarGroup.visible = false;
     this.catRoot.add(this.collarGroup);
+    this.catRoot.add(this.ruffGroup);
 
     // 4) Head Mount (tracks exact head center y=HEAD_CY inside continuous body mesh!)
     this.headMount.position.set(0, HEAD_CY, 0);
@@ -2245,6 +2271,313 @@ export class KuroCatEngine3D {
     }
   }
 
+  /** Lock instance matrix: root at p, hanging along dir, curling toward fwd, len x wid in world units. */
+  private lockMatrix(p: THREE.Vector3, dir: THREE.Vector3, fwd: THREE.Vector3, len: number, wid: number): THREE.Matrix4 {
+    const y = this.tmpLockY.copy(dir).normalize().negate();
+    const z = this.tmpLockZ.copy(fwd).addScaledVector(y, -fwd.dot(y));
+    if (z.lengthSq() < 1e-6) z.set(0, 0, 1).addScaledVector(y, -y.z);
+    z.normalize();
+    const x = this.tmpLockX.crossVectors(y, z).normalize();
+    this.tmpLockM.makeBasis(x.multiplyScalar(wid), y.multiplyScalar(len), z.multiplyScalar(wid));
+    this.tmpLockM.setPosition(p);
+    return this.tmpLockM;
+  }
+
+  /** (Re)creates the instanced fur locks for a fluffy dog coat; removes them for anything else. */
+  private rebuildFurLocks(skin: CatSkinConfig): void {
+    for (const m of this.furLockMeshes) {
+      m.removeFromParent();
+      m.dispose();
+    }
+    this.furLockMeshes = [];
+    if (this.tailLockMesh) {
+      this.tailLockMesh.removeFromParent();
+      this.tailLockMesh.dispose();
+      this.tailLockMesh = null;
+    }
+    this.tailLockSpec = [];
+    this.coatFluffy = this.isDog && String(skin.coat || '').toLowerCase() === 'fluffy';
+    this.ruffGroup.position.set(0, 0, 0);
+    if (!this.coatFluffy) return;
+
+    // Deterministic jitter so the coat looks the same every launch
+    let seed = 7;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+    const col = (hex: string | undefined, fallback: string, light = 0) => {
+      const c = new THREE.Color();
+      try {
+        c.set(hex || fallback);
+      } catch {
+        c.set(fallback);
+      }
+      return c.offsetHSL(0, 0, light + (rnd() - 0.5) * 0.035);
+    };
+    type Spec = { p: THREE.Vector3; d: THREE.Vector3; f: THREE.Vector3; len: number; wid: number; c: THREE.Color };
+    const build = (parent: THREE.Object3D, specs: Spec[], order = 3) => {
+      if (!specs.length) return;
+      const mesh = new THREE.InstancedMesh(this.furLockGeo, this.furLockMat, specs.length);
+      specs.forEach((sp, i) => {
+        mesh.setMatrixAt(i, this.lockMatrix(sp.p, sp.d, sp.f, sp.len, sp.wid));
+        mesh.setColorAt(i, sp.c);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = order;
+      parent.add(mesh);
+      this.furLockMeshes.push(mesh);
+    };
+    const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const furHex = skin.furColor || '#e3b46e';
+    const creamHex = skin.bellyBibColor || skin.muzzleColor || '#f3dcb0';
+
+    // 1) Chest ruff: overlapping rows of cream locks from under the chin down the chest
+    const ruff: Spec[] = [];
+    const rows = [
+      { y: 1.33, n: 8, span: 1.05, len: 0.34, wid: 0.3 },
+      { y: 1.24, n: 9, span: 1.12, len: 0.36, wid: 0.3 },
+      { y: 1.14, n: 8, span: 1.0, len: 0.36, wid: 0.29 },
+      { y: 1.04, n: 7, span: 0.82, len: 0.32, wid: 0.27 },
+      { y: 0.95, n: 4, span: 0.45, len: 0.26, wid: 0.24 },
+    ];
+    rows.forEach((row, ri) => {
+      const R = this.radiusAtY(row.y);
+      for (let i = 0; i < row.n; i++) {
+        const k = row.n === 1 ? 0 : i / (row.n - 1) - 0.5;
+        const a = k * 2 * row.span + (ri % 2 ? 0.08 : -0.08) + (rnd() - 0.5) * 0.1;
+        const nx = Math.sin(a);
+        const nz = Math.cos(a);
+        const edge = Math.abs(k) * 2;
+        const c = col(edge > 0.85 ? furHex : creamHex, '#f3dcb0', edge > 0.85 ? 0.02 : 0.01);
+        ruff.push({
+          p: V(nx * R * 0.95, row.y, nz * R * Z_SCALE * 0.95),
+          d: V(nx * 0.32, -1, nz * 0.32 * Z_SCALE + 0.1),
+          f: V(nx, 0.1, nz),
+          len: row.len * (0.9 + rnd() * 0.2),
+          wid: row.wid * (0.9 + rnd() * 0.2),
+          c,
+        });
+      }
+    });
+    build(this.ruffGroup, ruff, 4);
+
+    // 2) Flank / haunch fluff on the silhouette
+    const flank: Spec[] = [];
+    for (const s of [-1, 1] as const) {
+      for (const [y, a0] of [
+        [1.02, 1.22],
+        [0.82, 1.3],
+        [0.62, 1.36],
+        [0.42, 1.4],
+        [0.26, 1.42],
+      ] as const) {
+        const R = this.radiusAtY(y);
+        const a = s * (a0 + (rnd() - 0.5) * 0.12);
+        const nx = Math.sin(a);
+        const nz = Math.cos(a);
+        flank.push({
+          p: V(nx * R * 0.97, y, nz * R * Z_SCALE * 0.97),
+          d: V(nx * 0.22, -1, nz * 0.2),
+          f: V(nx, 0, nz),
+          len: 0.22 + rnd() * 0.05,
+          wid: 0.3,
+          c: col(furHex, '#e3b46e'),
+        });
+      }
+    }
+    build(this.catRoot, flank, 3);
+
+    // 3) Cheeks, chin fringe and crown tuft ride with the head
+    const head: Spec[] = [];
+    for (const s of [-1, 1] as const) {
+      for (const [y, a0, len] of [
+        [0.02, 1.34, 0.18],
+        [-0.08, 1.28, 0.22],
+        [-0.18, 1.2, 0.24],
+        [-0.27, 1.06, 0.22],
+      ] as const) {
+        const R = this.radiusAtY(HEAD_CY + y);
+        const a = s * a0;
+        const nx = Math.sin(a);
+        const nz = Math.cos(a);
+        head.push({
+          p: V(nx * R * 0.95, y, nz * R * Z_SCALE * 0.95),
+          d: V(nx * 0.55, -1, nz * 0.2),
+          f: V(nx, 0, nz),
+          len: len * (0.85 + rnd() * 0.15),
+          wid: 0.26,
+          c: col(furHex, '#e3b46e', 0.015),
+        });
+      }
+    }
+    // crown: a soft tuft on top plus fluff along the top of the skull
+    for (let i = 0; i < 6; i++) {
+      const x = (i - 2.5) * 0.06;
+      head.push({
+        p: V(x, 0.37, 0.04 - Math.abs(x) * 0.3),
+        d: V(x * 2.2, 1, 0.25),
+        f: V(0, 0.3, 1),
+        len: 0.2 + rnd() * 0.06 - Math.abs(x) * 0.25,
+        wid: 0.2,
+        c: col(furHex, '#e3b46e', 0.035),
+      });
+    }
+    for (const s of [-1, 1] as const) {
+      for (const [a0, y] of [
+        [0.55, 0.3],
+        [0.95, 0.22],
+      ] as const) {
+        const R = this.radiusAtY(HEAD_CY + y);
+        const a = s * a0;
+        const nx = Math.sin(a);
+        const nz = Math.cos(a);
+        head.push({
+          p: V(nx * R * 0.93, y, nz * R * Z_SCALE * 0.93),
+          d: V(nx * 0.8, 0.6, nz * 0.2),
+          f: V(nx, 0.4, nz),
+          len: 0.17 + rnd() * 0.04,
+          wid: 0.22,
+          c: col(furHex, '#e3b46e', 0.02),
+        });
+      }
+    }
+    build(this.headMount, head, 5);
+
+    // 4) Ear feathering (drop ears only): fringe on both edges and the bottom, layered locks on
+    //    the front. Positions follow the floppy ear lathe profile in ear-group space.
+    if (this.currentContour.earShape === 'floppy') {
+      const prof: Array<[number, number]> = [
+        [0.08, 0.08],
+        [0.145, 0.02],
+        [0.185, -0.08],
+        [0.21, -0.22],
+        [0.205, -0.36],
+        [0.16, -0.47],
+        [0.085, -0.53],
+        [0.0, -0.55],
+      ];
+      const earR = (y: number) => {
+        for (let i = 0; i < prof.length - 1; i++) {
+          const [r0, y0] = prof[i];
+          const [r1, y1] = prof[i + 1];
+          if (y <= y0 && y >= y1) return mix(r0, r1, (y0 - y) / Math.max(1e-6, y0 - y1));
+        }
+        return 0;
+      };
+      const droopZ = (y: number) => smoothstep(0.06, -0.54, y) * 0.13 * 0.56;
+      const frontZ = (y: number, x: number) => {
+        const r = earR(y);
+        const k = r > 1e-4 ? Math.sqrt(Math.max(0, 1 - (x / r) ** 2)) : 0;
+        return r * k * 0.82 * 0.56 + droopZ(y);
+      };
+      for (const e of this.ears) {
+        const ear: Spec[] = [];
+        const earBase = skin.earOuterColor || furHex;
+        const earTip = skin.earTipColor || earBase;
+        for (const sx of [-1, 1]) {
+          for (const y of [-0.04, -0.16, -0.28, -0.39]) {
+            const r = earR(y);
+            ear.push({
+              p: V(sx * r * 0.88, y, droopZ(y)),
+              d: V(sx * 0.16, -1, 0.08),
+              f: V(sx * 0.6, 0, 0.8),
+              len: 0.2 + rnd() * 0.06,
+              wid: 0.24,
+              c: col(earTip, '#c98f45'),
+            });
+          }
+        }
+        for (const x of [-0.12, -0.04, 0.04, 0.12]) {
+          ear.push({
+            p: V(x, -0.44, droopZ(-0.44) + 0.01),
+            d: V(x * 0.6, -1, 0.1),
+            f: V(0, 0, 1),
+            len: 0.2 + rnd() * 0.06,
+            wid: 0.24,
+            c: col(earTip, '#c98f45'),
+          });
+        }
+        for (const [x, y] of [
+          [-0.08, 0.0],
+          [0.08, -0.02],
+          [-0.1, -0.15],
+          [0.06, -0.17],
+          [-0.05, -0.3],
+          [0.07, -0.31],
+        ] as const) {
+          ear.push({
+            p: V(x, y, frontZ(y, x) - 0.015),
+            d: V(x * 0.3, -1, 0.14),
+            f: V(0, 0, 1),
+            len: 0.24 + rnd() * 0.06,
+            wid: 0.28,
+            c: col(earBase, '#d6a052', 0.01),
+          });
+        }
+        build(e.group, ear, 6);
+      }
+    }
+
+    // 5) Tail plume: rings of locks along the live tail curve (matrices refreshed every frame)
+    for (let k = 0; k < 12; k++) {
+      const u = 0.16 + k * 0.072;
+      for (let j = 0; j < 4; j++) {
+        this.tailLockSpec.push({
+          u,
+          ang: k * 0.7 + j * (Math.PI / 2),
+          len: 0.3 * (0.8 + 0.5 * Math.sin(Math.min(1, u) * Math.PI * 0.85)),
+          wid: 0.27,
+        });
+      }
+    }
+    this.tailLockSpec.push({ u: 1, ang: 0, len: 0.26, wid: 0.28 });
+    this.tailLockSpec.push({ u: 0.97, ang: 1.6, len: 0.24, wid: 0.26 });
+    const tail = new THREE.InstancedMesh(this.furLockGeo, this.furLockMat, this.tailLockSpec.length);
+    this.tailLockSpec.forEach((sp, i) => {
+      tail.setColorAt(i, col(sp.u > 0.7 ? skin.tailTipColor || skin.tailColor : skin.tailColor, furHex, 0.01));
+    });
+    if (tail.instanceColor) tail.instanceColor.needsUpdate = true;
+    tail.frustumCulled = false;
+    tail.renderOrder = 3;
+    this.scene.add(tail);
+    this.tailLockMesh = tail;
+  }
+
+  private updateTailLocks(showTail: boolean): void {
+    const mesh = this.tailLockMesh;
+    if (!mesh) return;
+    mesh.visible = showTail && this.catRoot.visible;
+    if (!mesh.visible) return;
+    const up = this.tmpLockN2.set(0, 1, 0);
+    for (let i = 0; i < this.tailLockSpec.length; i++) {
+      const sp = this.tailLockSpec[i];
+      const P = this.tailCurve.getPoint(Math.min(0.999, sp.u), this.tmpLockP);
+      const T = this.tailCurve.getTangent(Math.min(0.999, sp.u), this.tmpLockT).normalize();
+      const n1 = this.tmpLockN1.crossVectors(T, up);
+      if (n1.lengthSq() < 1e-6) n1.set(1, 0, 0);
+      n1.normalize();
+      const n2 = this.tmpLockD.crossVectors(T, n1).normalize();
+      const ca = Math.cos(sp.ang);
+      const sa = Math.sin(sp.ang);
+      // outward direction around the tail tube
+      const ox = n1.x * ca + n2.x * sa;
+      const oy = n1.y * ca + n2.y * sa;
+      const oz = n1.z * ca + n2.z * sa;
+      const r = this.tailRadius(sp.u) * 0.3;
+      const out = this.tmpLockZ.set(ox, oy, oz);
+      P.addScaledVector(out, r);
+      const dir = this.tmpLockX.copy(T).multiplyScalar(sp.u >= 0.97 ? 1 : 0.8).addScaledVector(out, sp.u >= 0.97 ? 0.15 : 0.55);
+      const fwd = this.tmpLockN1.copy(out);
+      const m = this.lockMatrix(P.clone(), dir.clone(), fwd.clone(), sp.len, sp.wid);
+      mesh.setMatrixAt(i, m);
+      up.set(0, 1, 0);
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+
   private currentTailRest(): THREE.Vector3[] {
     if (this.tailCurl) return this.tailCurlPts;
     return this.isDog ? this.tailDogPts : this.tailRestPts;
@@ -2254,7 +2587,8 @@ export class KuroCatEngine3D {
   private tailRadius(u: number): number {
     const fluffyMul = this.tailFluffy ? 1.38 : 1.0;
     if (this.isDog && this.tailFluffy) {
-      return mix(0.07, 0.046, u) * 1.2 * (1 + 0.38 * Math.sin(Math.min(1, u * 1.15) * Math.PI));
+      // thin core: the plume of fur locks around it carries the volume
+      return mix(0.07, 0.03, u) * (1 + 0.3 * Math.sin(Math.min(1, u * 1.1) * Math.PI));
     }
     return mix(0.068, 0.044, u) * fluffyMul * (1 - 0.12 * Math.sin(u * Math.PI));
   }
@@ -2334,13 +2668,14 @@ export class KuroCatEngine3D {
           (t) => 0.011 + 0.005 * Math.sin(t * Math.PI),
         );
       } else if (contour.eyebrowStyle === 'worried') {
+        const browThick = this.isDog ? 1.7 : 1;
         tube.update(
           (t, out) => {
             const x = lx + s * mix(-span, span, t);
             const y = browY + mix(0.028, -0.028, t) + 0.008 * Math.sin(t * Math.PI);
             out.set(x, y, this.surfaceZ(x, y) + 0.028);
           },
-          (t) => 0.009 + 0.004 * Math.sin(t * Math.PI),
+          (t) => (0.009 + 0.004 * Math.sin(t * Math.PI)) * browThick,
         );
       } else {
         tube.update(
@@ -2428,14 +2763,14 @@ export class KuroCatEngine3D {
       case 'tipped':
         // Semi-erect dog ear (Indie / pariah): broad triangular base, tip folds forward below
         earPts = [
-          [0.205, -0.05],
-          [0.195, 0.06],
-          [0.17, 0.17],
-          [0.135, 0.27],
-          [0.09, 0.355],
-          [0.045, 0.405],
-          [0.014, 0.425],
-          [0.0, 0.43],
+          [0.25, -0.05],
+          [0.24, 0.08],
+          [0.215, 0.21],
+          [0.18, 0.32],
+          [0.13, 0.42],
+          [0.075, 0.49],
+          [0.025, 0.525],
+          [0.0, 0.535],
         ];
         break;
       case 'floppy':
@@ -2474,18 +2809,33 @@ export class KuroCatEngine3D {
       // then bend everything above the fold line forward and down around the x axis.
       geo.setAttribute('rest', geo.attributes.position.clone());
       const pos = geo.attributes.position;
-      const foldY = 0.265;
+      const foldY = 0.26;
       for (let i = 0; i < pos.count; i++) {
         const x = pos.getX(i);
         const y = pos.getY(i);
         const z = pos.getZ(i);
         const k = smoothstep(foldY - 0.045, foldY + 0.05, y);
         if (k <= 0) continue;
-        const th = 2.05 * k;
+        // Rodrigues rotation about axis a = normalize(1, 0, -0.75) through (0, foldY, 0):
+        // the flap swings forward (+z) and outward (+x) as it folds down.
+        const th = 2.5 * k;
+        const ax = 0.8;
+        const az = -0.6;
+        const dx = x * (1 - 0.1 * k);
         const dy = y - foldY;
+        const dz = z;
         const c = Math.cos(th);
         const sn = Math.sin(th);
-        pos.setXYZ(i, x * (1 - 0.12 * k), foldY + dy * c - z * sn, dy * sn + z * c + 0.02 * k);
+        const adot = ax * dx + az * dz;
+        const cxv = -az * dy;
+        const cyv = az * dx - ax * dz;
+        const czv = ax * dy;
+        pos.setXYZ(
+          i,
+          dx * c + cxv * sn + ax * adot * (1 - c),
+          foldY + dy * c + cyv * sn,
+          dz * c + czv * sn + az * adot * (1 - c) + 0.02 * k,
+        );
       }
       geo.computeVertexNormals();
       return geo;
@@ -2582,6 +2932,7 @@ export class KuroCatEngine3D {
       contour.bodyChubbiness.toFixed(3),
       isDog ? 'dog' : 'cat',
       contour.muzzleScale.toFixed(3),
+      contour.muzzleLength.toFixed(3),
     ].join('|');
     if (key === this.lastContourKey) return;
     this.lastContourKey = key;
@@ -2602,12 +2953,12 @@ export class KuroCatEngine3D {
       [0.80 * chubby, 0.43],
       [0.76 * chubby, 0.67],
       [0.68 * chubby, 0.91],
-      [0.60 * mix(chubby, hw, 0.25), 1.12],
-      [0.57 * mix(chubby, hw, 0.55) * (1 + jawSq * 0.06 - (isFox ? 0.08 : 0)), 1.32],
+      [0.60 * mix(chubby, hw, 0.25) * (isDog ? 0.95 : 1), 1.12],
+      [0.57 * mix(chubby, hw, 0.55) * (1 + jawSq * 0.06 - (isFox ? 0.08 : 0)) * (isDog ? (chubby < 0.9 ? 0.78 : 0.86) : 1), 1.32],
       [0.65 * hw * (isFox ? 0.90 : isWide ? 1.04 : 1.0) * (1 + jawSq * 0.05), 1.50],
       [0.61 * hw * (1 + jawSq * 0.08) * (isOval ? 0.96 : 1.0), 1.69],
-      [0.52 * hw * (1 + jawSq * 0.18) * (isOval ? 0.95 : 1.0), 1.87],
-      [0.34 * hw * (1 + jawSq * 0.38), 1.948 - jawSq * 0.018 + (isOval ? 0.025 : 0)],
+      [0.52 * hw * (1 + jawSq * 0.18) * (isOval ? 0.95 : 1.0) * (isDog ? 0.97 : 1), 1.87],
+      [0.34 * hw * (1 + jawSq * 0.38) * (isDog ? 0.9 : 1), 1.948 - jawSq * 0.018 + (isOval ? 0.025 : 0) + (isDog ? 0.012 : 0)],
       [0.0, BODY_H - jawSq * 0.022 + (isOval ? 0.04 : 0)],
     ];
 
@@ -2644,6 +2995,10 @@ export class KuroCatEngine3D {
           }
         }
       }
+      if (isDog && z > 0) {
+        const belly = smoothstep(0.08, 0.42, y) * (1 - smoothstep(0.86, 1.18, y));
+        z *= 1 - 0.24 * belly;
+      }
       bPos.setXYZ(i, x, y, z * Z_SCALE);
     }
     nextBodyGeo.computeVertexNormals();
@@ -2660,18 +3015,20 @@ export class KuroCatEngine3D {
     const dogFloppy = isDog && contour.earShape === 'floppy';
     this.earMountX =
       (contour.earShape === 'floppy'
-        ? (dogFloppy ? 0.53 : 0.56) * hw + jawSq * 0.055
+        ? (dogFloppy ? 0.49 : 0.56) * hw + jawSq * 0.055
         : 0.295 * mix(1.0, hw, 0.78) +
           jawSq * 0.075 +
           (contour.earShape === 'round'
             ? 0.05
             : contour.earShape === 'folded'
               ? 0.06
-              : 0)) *
+              : contour.earShape === 'tipped'
+                ? 0.07
+                : 0)) *
       contour.earSpacing;
     this.earMountY =
       (contour.earShape === 'floppy'
-        ? (dogFloppy ? 0.29 : 0.22) + jawSq * 0.04
+        ? (dogFloppy ? 0.2 : 0.22) + jawSq * 0.04
         : 0.255 +
           jawSq * 0.105 +
           (contour.earShape === 'round'
@@ -2692,13 +3049,17 @@ export class KuroCatEngine3D {
             : contour.earShape === 'folded'
               ? 0.44
               : contour.earShape === 'floppy'
-                ? -0.24
+                ? dogFloppy
+                  ? 0.02
+                  : -0.24
                 : contour.earShape === 'tipped'
-                  ? 0.2
+                  ? 0.3
                   : 0.06) + contour.earTilt;
     this.earBaseScale = contour.earScale;
     for (const e of this.ears) {
       e.mesh.geometry = nextEarGeo;
+      // tipped ears fold outward: mirror the left ear so its flap goes to its own outside
+      e.mesh.scale.set(contour.earShape === 'tipped' && e.s < 0 ? -1 : 1, 1, 0.56);
       e.tilt = this.earBaseTilt;
       e.group.scale.set(this.earBaseScale, this.earBaseScale * 1.04, this.earBaseScale);
     }
@@ -2707,10 +3068,11 @@ export class KuroCatEngine3D {
     // Dog snout: an ellipsoid sunk into the lower face so its front sticks out like a muzzle
     if (isDog) {
       const ms = contour.muzzleScale;
-      const cy = -0.145 + contour.noseOffsetY * -0.03;
-      const rx = 0.25 * ms;
-      const ry = 0.165 * ms;
-      const rz = 0.2 * ms;
+      const ml = contour.muzzleLength;
+      const cy = -0.145 + contour.noseOffsetY * -0.03 - (ml - 1) * 0.02;
+      const rx = (0.25 * ms) / Math.sqrt(ml);
+      const ry = 0.165 * ms * Math.sqrt(ml);
+      const rz = 0.2 * ms * ml;
       const cz = this.headSurfaceZ(0, cy) - 0.07 * ms;
       this.snout = { on: true, cy, cz, rx, ry, rz };
       this.snoutMesh.position.set(0, cy, cz);
@@ -2723,6 +3085,21 @@ export class KuroCatEngine3D {
     }
     this.snoutMesh.visible = this.snout.on;
     this.snoutShadow.visible = this.snout.on;
+
+    // Dog front legs: shoulders sit forward on the chest so the idle legs come straight down to
+    // big paws on the floor in front of the body (the same limbs still type and cover the eyes).
+    for (const arm of this.arms) {
+      if (isDog) arm.shoulderLocal.set(arm.s * 0.3 * chubby, 0.98, 0.36);
+      else arm.shoulderLocal.set(arm.s * 0.54, 0.78, 0.22);
+    }
+    this.armR0 = isDog ? 0.13 * mix(1, chubby, 0.6) : 0.118;
+    this.armR1 = isDog ? 0.108 * mix(1, chubby, 0.6) : 0.082;
+    this.armTuckThin = isDog ? 0.97 : 0.76;
+    this.pawMul = isDog ? 1.24 : 1;
+    for (const hp of this.hindPaws) {
+      if (isDog) hp.mesh.scale.set(0.205, 0.12, 0.19);
+      else hp.mesh.scale.set(0.185, 0.11, 0.165);
+    }
 
     // Re-conform curved eyes, blush, closed arcs, squint slits, nose, mouth, blep, eyebrows & whiskers onto the new face surface
     const eScale = contour.eyeScale;
@@ -2918,6 +3295,14 @@ export class KuroCatEngine3D {
       this.bend.z * wHead,
     );
     this.headMount.rotation.set(this.headRot.pitch, this.headRot.yaw, this.headRot.roll, 'YXZ');
+    if (this.coatFluffy) {
+      const wr = this.spineWeight(1.1);
+      this.ruffGroup.position.set(
+        this.bend.x * wr,
+        -1.1 * this.bend.squash * this.sinkWeight(1.1),
+        this.bend.z * wr,
+      );
+    }
 
     if (!this.collarGroup.visible) return;
     const y = this.collarY - 0.18 * clamp(this.headRot.pitch + 0.06, 0, 0.45);
@@ -3168,6 +3553,7 @@ export class KuroCatEngine3D {
       return;
     }
     this.applyContourGeometry(skin);
+    this.rebuildFurLocks(skin);
     const p = resolveFurPalette3D(skin, this.renderStyle);
     this.currentPalette = p;
     this.furSystem.applyPalette(p, skin.spots || []);
@@ -3248,6 +3634,7 @@ export class KuroCatEngine3D {
     this.catRoot.visible = show;
     this.tailLimb.fill.mesh.visible = show;
     for (const c of this.tailLimb.caps) c.visible = show;
+    if (this.tailLockMesh) this.tailLockMesh.visible = show;
     for (const arm of this.arms) {
       arm.limb.fill.mesh.visible = show;
       for (const c of arm.limb.caps) c.visible = show;
@@ -3372,7 +3759,8 @@ export class KuroCatEngine3D {
     this.catRoot.updateMatrixWorld(true);
     for (const arm of this.arms) {
       const pawTrack = arm.s < 0 ? this.paws.L : this.paws.R;
-      this.tmpPawLocal.set(arm.s * 0.24, 0.16, 0.54);
+      if (this.isDog) this.tmpPawLocal.set(arm.s * 0.21, 0.15, 0.57);
+      else this.tmpPawLocal.set(arm.s * 0.24, 0.16, 0.54);
       this.attachLocal(this.tmpPawLocal, pawTrack.pos);
       pawTrack.last.copy(pawTrack.pos);
       pawTrack.spring.x.copy(pawTrack.pos);
@@ -3799,6 +4187,10 @@ export class KuroCatEngine3D {
   }
 
   public triggerGroomDemo(): void {
+    if (this.isDog) {
+      this.startIdleVignette('tail', 1.1);
+      return;
+    }
     this.startIdleVignette('groom', 3.4);
   }
 
@@ -5359,7 +5751,9 @@ export class KuroCatEngine3D {
     this.excite += (Math.min(1, cps / 7.5) - this.excite) * approach(7.5, dt);
 
     const previewWanted = !this.privacyMode && this.peekPreviewEdge !== 'none';
-    const scruffWanted = !this.privacyMode && !previewWanted && (this.isDragging || t < this.scruffDemoUntil);
+    // Dogs are not carried by the scruff: dragging just moves the window, no dangling pose.
+    const scruffWanted =
+      !this.isDog && !this.privacyMode && !previewWanted && (this.isDragging || t < this.scruffDemoUntil);
     const peekWanted = !this.privacyMode && (previewWanted || (this.peekEdge !== 'none' && !scruffWanted));
     const peekGoal = previewWanted ? 0.90 : peekWanted ? 1.0 : 0.0;
     this.peekAmt = clamp(this.sPeek.step(peekGoal, dt), 0, 1.06);
@@ -5565,7 +5959,9 @@ export class KuroCatEngine3D {
       } else if (t >= this.nextIdleAct && idleSec > 2.6) {
         const pool: IdleAct3D['kind'][] =
           idleSec > 7.5
-            ? ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
+            ? this.isDog
+              ? ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'tail', 'tilt', 'stretch', 'yawn']
+              : ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
             : ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail'];
         const kind = pool[Math.floor(Math.random() * pool.length)];
         const durMap: Record<IdleAct3D['kind'], number> = {
@@ -6368,6 +6764,7 @@ export class KuroCatEngine3D {
         (u) => this.tailRadius(u),
       );
     }
+    this.updateTailLocks(showTail);
 
     // 9) Sleek Unified KuroCat Arms + Cozy Tucked Idle Belly Paws + Privacy Eye-Cover / Gamepad / Scruff / Edge-Peek Grip / Groom / Stretch / Knead!
     this.headMount.updateMatrixWorld(false);
@@ -6428,7 +6825,8 @@ export class KuroCatEngine3D {
           : 0;
       paw.tuckWeight += (wantTuck - paw.tuckWeight) * approach(wantTuck ? 6.5 : 20, dt);
 
-      this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
+      if (this.isDog) this.tmpPawLocal.set(paw.side * 0.21, 0.15 - this.sleepAmt * 0.04, 0.57);
+      else this.tmpPawLocal.set(paw.side * 0.24, 0.16 - this.sleepAmt * 0.06, 0.54);
       const tuckHome = this.attachLocal(this.tmpPawLocal, this.tmpV3);
 
       if (activeForPrivacy) {
@@ -6624,7 +7022,7 @@ export class KuroCatEngine3D {
         arm.s * (onMouse ? 0.09 : mix(0.14 * flareScale, 0.20, privacyCover)) * peekCalm,
         ((-0.06 - 0.05 * scruffBlend) * (1 - privacyCover) - 0.04 * privacyCover) * peekCalm +
           lift * 0.32 * (1 - privacyCover),
-        (mix(mix(0.18, 0.02, tuck) * (1 - scruffBlend * 0.65) + 0.05 * scruffBlend, 0.14, privacyCover)) *
+        (mix(mix(0.18, this.isDog ? 0.12 : 0.02, tuck) * (1 - scruffBlend * 0.65) + 0.05 * scruffBlend, 0.14, privacyCover)) *
           peekCalm,
       );
       arm.c1.copy(arm.shoulder).lerp(arm.hand, 0.36).add(this.tmpArmOff);
@@ -6632,7 +7030,7 @@ export class KuroCatEngine3D {
       this.tmpArmOff.set(
         arm.s * (onMouse ? 0.05 : mix(0.05 * (1 - tuck) * (1 - scruffBlend * 0.85), 0.10, privacyCover)) * peekCalm,
         (lift * 0.85 - 0.02 * scruffBlend) * (1 - privacyCover) * peekCalm - 0.07 * privacyCover * peekCalm,
-        (mix(mix(0.12, 0.02, tuck) * (1 - scruffBlend * 0.65) + 0.03 * scruffBlend, 0.06, privacyCover)) *
+        (mix(mix(0.12, this.isDog ? 0.08 : 0.02, tuck) * (1 - scruffBlend * 0.65) + 0.03 * scruffBlend, 0.06, privacyCover)) *
           peekCalm,
       );
       arm.c2.copy(arm.shoulder).lerp(arm.hand, 0.72).add(this.tmpArmOff);
@@ -6665,15 +7063,15 @@ export class KuroCatEngine3D {
         },
         // Cute chubby plush kitten arms (keep wrist plump & flush across bezel in Edge-Peek!)
         (u) =>
-          mix(0.118, mix(0.082, 0.094, peek), smoothstep(0.0, 0.88, u)) *
-          mix(1.0, 0.76, tuck * (1 - u * 0.4)) *
+          mix(this.armR0, mix(this.armR1, 0.094, peek), smoothstep(0.0, 0.88, u)) *
+          mix(1.0, this.armTuckThin, tuck * (1 - u * 0.4)) *
           mix(1.0, 0.88, scruffBlend * (1 - u * 0.35)) *
           mix(1.0, 0.96, peek),
       );
 
       // Soft sculpted plush paw resting cleanly right behind top edge of keyboard when calm,
       // lifted upright covering both eyes in privacy mode, drooping when scruffed, or gripping screen border!
-      const pawScale = mix(1.0, 0.94, tuck);
+      const pawScale = mix(1.0, 0.94, tuck) * mix(this.pawMul, 1, privacyCover);
       arm.paw.position.set(
         arm.hand.x,
         arm.hand.y - 0.010 * peekCalm * (1 - privacyCover) + 0.028 * privacyCover,
