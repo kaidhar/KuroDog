@@ -20,7 +20,7 @@ import {
   type PadPoint,
 } from './trackpad';
 import { catAudio, sampleTailYowlMouth } from './audio';
-import { resolveCustomSkin, type CatSkinConfig, type ResolvedSkin } from './catSkins';
+import { isLightColor, resolveCustomSkin, shadeHex, type CatSkinConfig, type ResolvedSkin } from './catSkins';
 import { DaFeiYuRenderer, type DaFeiYuLayout } from './dafeiyuRenderer';
 import { GAMEPAD_BTN, type GamepadInputState } from './gamepadTypes';
 import type { PetInteractionEvent, PetTapZone } from './petInteraction';
@@ -2657,6 +2657,10 @@ export class KuroCatEngine {
 
   /** Interactive demo trigger: lick paw + wipe face & press ear ("舔爪洗脸")! */
   public triggerGroomDemo(): void {
+    if (this.customSkin?.species === 'dog') {
+      this.startIdleVignette('tail', 1100);
+      return;
+    }
     this.startIdleVignette('groom', 3400);
   }
 
@@ -3626,7 +3630,10 @@ export class KuroCatEngine {
     // 1) Alive cat emotional states: sleep (loaf + Zzz), curious (laser-pointer eyes), annoy -> cross (airplane ears + tail desk-thump),
     //    rich idle vignettes (doze, yawn, stretch, groom, knead), scruffed drag, boop, chin scratch & tail poke!
     const previewWanted = !this.privacyMode && this.peekPreviewEdge !== 'none';
-    const scruffWanted = isCatMode && !this.privacyMode && !previewWanted && (this.isDragging || now < this.scruffDemoUntil);
+    // Dogs are not carried by the scruff: dragging just moves the window, no dangling pose.
+    const isDogSkin = this.customSkin?.species === 'dog';
+    const scruffWanted =
+      isCatMode && !isDogSkin && !this.privacyMode && !previewWanted && (this.isDragging || now < this.scruffDemoUntil);
     const peekWanted = !this.privacyMode && (previewWanted || (this.peekEdge !== 'none' && !scruffWanted));
     const peekGoal = previewWanted ? 0.90 : peekWanted ? 1.0 : 0.0;
     this.peekAmount = Math.max(0, Math.min(1.06, this.peekSpring.step(peekGoal, dt)));
@@ -3866,7 +3873,9 @@ export class KuroCatEngine {
       } else if (now >= this.nextIdleActAt && idleMs > 2600) {
         const pool: IdleFidget['kind'][] =
           idleMs > 7500
-            ? ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
+            ? this.customSkin?.species === 'dog'
+              ? ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'tail', 'tilt', 'stretch', 'yawn']
+              : ['tilt', 'ear', 'slowBlink', 'look', 'tail', 'groom', 'groom', 'stretch', 'knead', 'yawn']
             : ['tilt', 'tilt', 'ear', 'slowBlink', 'look', 'tail'];
         const kind = pool[Math.floor(Math.random() * pool.length)];
         const durMap: Record<IdleFidget['kind'], number> = {
@@ -5406,7 +5415,11 @@ export class KuroCatEngine {
         ctx.stroke();
       }
 
-      if (s.tailFluffy) {
+      if (s.species === 'dog' && s.coat === 'fluffy') {
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+        this.drawDogTailPlume2D(ctx, s, startX, startY, cp1X, cp1Y, cp2X, cp2Y, endX, endY);
+      } else if (s.tailFluffy) {
         ctx.fillStyle = s.tailTipColor;
         ctx.beginPath();
         ctx.ellipse(
@@ -7981,7 +7994,9 @@ export class KuroCatEngine {
         const innerTopX = topSp.x + sign * 6.5;
         const innerBotX = botSp.x + sign * 9.5;
 
-        if (this.customSkin) {
+        if (this.customSkin && this.customSkin.species === 'dog') {
+          this.drawDogIdleFrontLeg2D(ctx, this.customSkin, topSp, botSp, sign);
+        } else if (this.customSkin) {
           this.drawCustomIdleLegDetails(ctx, this.customSkin, paw, topSp, midSp, botSp, sign, outerTopX, outerBotX, innerTopX, innerBotX);
         } else {
           // Signature warm taupe-brown oval leg patch on viewer's RIGHT seated front leg (1:1 match to user's real Ragdoll!)
@@ -8709,6 +8724,10 @@ export class KuroCatEngine {
       ctx.restore();
     }
 
+    if (s.species === 'dog' && s.coat === 'fluffy') {
+      this.drawDogBodyFluff2D(ctx, s, breath, purrShift);
+    }
+
     // 4) Ears, face features & eyes in head-space
     ctx.save();
     ctx.translate(hcx, hcy);
@@ -8886,6 +8905,21 @@ export class KuroCatEngine {
         ctx.fill();
       }
 
+      if (dogFloppy && s.coat === 'fluffy') {
+        // Feathered fringe along the outer edge and bottom of a fluffy drop ear
+        const fringe = s.earTipColor || s.earOuterColor;
+        for (const [fx, fy, fa, fl] of [
+          [24, 14, 0.35, 15],
+          [25, 28, 0.25, 16],
+          [21, 41, 0.12, 16],
+          [12, 49, -0.05, 15],
+          [2, 49, -0.2, 14],
+          [-4, 40, -0.35, 13],
+        ] as const) {
+          this.drawFurLock2D(ctx, sideSign * fx, fy, Math.PI / 2 - sideSign * fa, fl, 12, fringe, null, sideSign * 0.45);
+        }
+      }
+
       if (earShape === 'tipped') {
         // Folded-forward ear tip: the back of the ear flops over the top, darker than the front.
         ctx.fillStyle = s.earTipColor || s.earOuterColor;
@@ -8921,6 +8955,9 @@ export class KuroCatEngine {
     this.drawHeadphonesBack(ctx);
     drawCustomEar(-1, lTwitch);
     drawCustomEar(1, rTwitch);
+    if (isDog && s.coat === 'fluffy') {
+      this.drawDogHeadFluff2D(ctx, s, this.faceTurnX * 0.72);
+    }
 
     ctx.shadowBlur =0; /* perf: no per-frame blur */
     ctx.shadowOffsetY = 0;
@@ -9080,6 +9117,233 @@ export class KuroCatEngine {
     ctx.restore();
   }
 
+  /** One soft fur lock (leaf / flame shape) from a root point toward `ang`, with a slight S-curve. */
+  private drawFurLock2D(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    ang: number,
+    len: number,
+    wid: number,
+    fill: string,
+    edge: string | null,
+    curl = 0.35,
+  ): void {
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const px = -sa;
+    const py = ca;
+    const tipX = x + ca * len + px * len * curl * 0.35;
+    const tipY = y + sa * len + py * len * curl * 0.35;
+    const mx = x + ca * len * 0.5 + px * len * curl * 0.12;
+    const my = y + sa * len * 0.5 + py * len * curl * 0.12;
+    ctx.beginPath();
+    ctx.moveTo(x + px * wid * 0.5, y + py * wid * 0.5);
+    ctx.quadraticCurveTo(mx + px * wid * 0.62, my + py * wid * 0.62, tipX, tipY);
+    ctx.quadraticCurveTo(mx - px * wid * 0.5, my - py * wid * 0.5, x - px * wid * 0.5, y - py * wid * 0.5);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (edge) {
+      ctx.strokeStyle = edge;
+      ctx.lineWidth = 1.1;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
+  }
+
+  /**
+   * Fluffy dog coat in 2D (coat 'fluffy'): cream chest ruff and flank tufts drawn over the body,
+   * in body space (call after the body fill, before the head features).
+   */
+  private drawDogBodyFluff2D(ctx: CanvasRenderingContext2D, s: ResolvedSkin, breath: number, purrShift: number): void {
+    const edge = s.outlineColor ? this.withAlpha(s.outlineColor, 0.16) : null;
+    const cream = s.bellyBibColor || s.muzzleColor || '#f3dcb0';
+    const creamShade = shadeHex(cream, -0.07);
+    // Flank tufts on both sides of the haunches
+    for (const [t, out] of [
+      [0.52, 1],
+      [0.7, 1.06],
+      [0.86, 1.07],
+    ] as const) {
+      const sp = this.spinePoint(t, breath);
+      const hw = 66 * s.contour.bodyChubbiness * out;
+      for (const sgn of [-1, 1]) {
+        this.drawFurLock2D(
+          ctx,
+          sp.x + purrShift + sgn * (hw - 8),
+          sp.y - 6,
+          Math.PI / 2 - sgn * 0.45,
+          22,
+          17,
+          s.furColor,
+          null,
+          sgn * 0.5,
+        );
+      }
+    }
+    // Chest ruff: overlapping cream locks under the chin
+    // soft cream mass behind the locks so the ruff has no gaps
+    const ruffTop = this.spinePoint(0.4, breath);
+    const ruffBot = this.spinePoint(0.6, breath);
+    ctx.save();
+    ctx.fillStyle = cream;
+    ctx.beginPath();
+    ctx.ellipse(
+      (ruffTop.x + ruffBot.x) * 0.5 + purrShift,
+      (ruffTop.y + ruffBot.y) * 0.5,
+      44,
+      Math.max(20, (ruffBot.y - ruffTop.y) * 0.62),
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.restore();
+    const rows = [
+      { t: 0.37, n: 5, span: 38, len: 30, wid: 15 },
+      { t: 0.45, n: 6, span: 42, len: 32, wid: 15 },
+      { t: 0.54, n: 5, span: 34, len: 28, wid: 14 },
+      { t: 0.62, n: 3, span: 20, len: 22, wid: 13 },
+    ];
+    rows.forEach((row, ri) => {
+      const sp = this.spinePoint(row.t, breath);
+      for (let i = 0; i < row.n; i++) {
+        const k = row.n === 1 ? 0 : i / (row.n - 1) - 0.5;
+        const x = sp.x + purrShift + k * 2 * row.span + (ri % 2 ? 4 : -4);
+        const edgeLock = Math.abs(k) > 0.42;
+        this.drawFurLock2D(
+          ctx,
+          x,
+          sp.y,
+          Math.PI / 2 + k * 0.7,
+          row.len * (0.92 + ((i * 7 + ri * 3) % 5) * 0.04),
+          row.wid,
+          edgeLock ? s.furColor : (i + ri) % 2 ? creamShade : cream,
+          edge,
+          (i % 2 ? 0.45 : -0.45),
+        );
+      }
+    });
+  }
+
+  /** Fluffy head: crown tuft and cheek fluff (head space, after the ears). */
+  private drawDogHeadFluff2D(ctx: CanvasRenderingContext2D, s: ResolvedSkin, wShift: number): void {
+    const edge = s.outlineColor ? this.withAlpha(s.outlineColor, 0.32) : null;
+    const hw = s.contour.headWidth;
+    for (const sgn of [-1, 1]) {
+      for (const [y, ang, len] of [
+        [-6, 0.35, 16],
+        [4, 0.6, 18],
+        [14, 0.85, 18],
+        [23, 1.1, 16],
+      ] as const) {
+        this.drawFurLock2D(ctx, sgn * 50 * hw, y, Math.PI / 2 - sgn * (Math.PI / 2 - ang), len, 14, s.furColor, null, sgn * 0.4);
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = (i - 2) * 7 + wShift * 0.4;
+      this.drawFurLock2D(ctx, x, -31, -Math.PI / 2 + (i - 2) * 0.32, 14 - Math.abs(i - 2) * 2, 11, s.furColor, null, (i % 2 ? 0.5 : -0.5));
+    }
+  }
+
+  /** Fluffy plume over the 2D tail curve. */
+  private drawDogTailPlume2D(
+    ctx: CanvasRenderingContext2D,
+    s: ResolvedSkin,
+    sx: number,
+    sy: number,
+    c1x: number,
+    c1y: number,
+    c2x: number,
+    c2y: number,
+    ex: number,
+    ey: number,
+  ): void {
+    const edge = s.outlineColor ? this.withAlpha(s.outlineColor, 0.3) : null;
+    for (let i = 0; i < 9; i++) {
+      const t = 0.22 + i * 0.095;
+      const m = 1 - t;
+      const x = m * m * m * sx + 3 * m * m * t * c1x + 3 * m * t * t * c2x + t * t * t * ex;
+      const y = m * m * m * sy + 3 * m * m * t * c1y + 3 * m * t * t * c2y + t * t * t * ey;
+      const tx = 3 * m * m * (c1x - sx) + 6 * m * t * (c2x - c1x) + 3 * t * t * (ex - c2x);
+      const ty = 3 * m * m * (c1y - sy) + 6 * m * t * (c2y - c1y) + 3 * t * t * (ey - c2y);
+      const a = Math.atan2(ty, tx);
+      const len = 15 + Math.sin(t * Math.PI) * 9;
+      const col = t > 0.7 ? s.tailTipColor : s.tailColor;
+      for (const sgn of [-1, 1]) {
+        this.drawFurLock2D(ctx, x, y, a + sgn * 0.7, len, 14, col, null, sgn * 0.5);
+      }
+    }
+    const ta = Math.atan2(ey - c2y, ex - c2x);
+    this.drawFurLock2D(ctx, ex, ey, ta, 14, 14, s.tailTipColor, edge, 0.3);
+  }
+
+  /** Dog front legs standing in front of the chest, with big round paws (idle pose). */
+  private drawDogIdleFrontLeg2D(
+    ctx: CanvasRenderingContext2D,
+    s: ResolvedSkin,
+    topSp: Vec2,
+    botSp: Vec2,
+    sign: -1 | 1,
+  ): void {
+    const outline = s.outlineColor || 'rgba(40, 28, 20, 0.6)';
+    const legTopIn = topSp.x + sign * 9;
+    const legTopOut = topSp.x + sign * 36;
+    const legBotIn = botSp.x + sign * 8;
+    const legBotOut = botSp.x + sign * 33;
+    const yTop = topSp.y - 4;
+    const yBot = botSp.y - 6;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(legTopIn, yTop);
+    ctx.quadraticCurveTo((legTopIn + legBotIn) * 0.5 - sign * 2, (yTop + yBot) * 0.5, legBotIn, yBot);
+    ctx.lineTo(legBotOut, yBot);
+    ctx.quadraticCurveTo((legTopOut + legBotOut) * 0.5 + sign * 3, (yTop + yBot) * 0.5, legTopOut, yTop);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, yTop, 0, yBot);
+    grad.addColorStop(0, s.armColor);
+    grad.addColorStop(s.pawColor !== s.furColor ? 0.62 : 1, s.armColor);
+    grad.addColorStop(1, s.pawColor);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.strokeStyle = this.withAlpha(outline, 0.55);
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // big round paw
+    const px = (legBotIn + legBotOut) * 0.5;
+    const py = yBot + 2;
+    ctx.beginPath();
+    ctx.ellipse(px, py, 17.5, 10.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = s.pawColor;
+    ctx.fill();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.strokeStyle = this.withAlpha(outline, 0.6);
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    for (const dx of [-5.5, 5.5]) {
+      ctx.beginPath();
+      ctx.moveTo(px + dx, py + 3);
+      ctx.lineTo(px + dx * 0.9, py + 9.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /** Returns `color` with the given alpha when it is #rrggbb / rgb(); otherwise the colour as-is. */
+  private withAlpha(color: string, a: number): string {
+    const m = color.trim().match(/^#([0-9a-f]{6})$/i);
+    if (m) {
+      const h = m[1];
+      return `rgba(${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)}, ${a})`;
+    }
+    const r = color.trim().match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+    if (r) return `rgba(${r[1]}, ${r[2]}, ${r[3]}, ${a})`;
+    return color;
+  }
+
   /**
    * Dog face (species 'dog'): a rounded muzzle below the eyes carrying a big dog nose, the
    * philtrum line and a dog mouth ('open' = happy pant with tongue out, 'blep' = tongue tip,
@@ -9093,11 +9357,13 @@ export class KuroCatEngine {
     mouthOpen: number,
   ): void {
     const contour = s.contour;
-    const ms = contour.muzzleScale;
+    const ms = 1 + (contour.muzzleScale - 1) * 0.5;
+    const ml = contour.muzzleLength;
     const muzzleCx = cx * 1.08;
-    const muzzleCy = 17.5 + contour.noseOffsetY * 5.0;
-    const rx = 25.5 * ms;
-    const ry = 16.5 * ms;
+    const muzzleCy = 17.5 + contour.noseOffsetY * 5.0 + (ml - 1) * 5;
+    const rx = (25.5 * ms) / Math.sqrt(ml);
+    const ry = 16.5 * ms * Math.sqrt(ml);
+    const darkMask = Boolean(s.muzzleColor) && !isLightColor(s.muzzleColor || '') && isLightColor(s.furColor);
     const outline = s.outlineColor || 'rgba(40, 28, 20, 0.6)';
 
     // Soft chin shadow under the snout so it reads as sticking out of the face
@@ -9111,7 +9377,14 @@ export class KuroCatEngine {
 
     // Muzzle: bean shape, a little wider at the bottom
     ctx.save();
-    ctx.fillStyle = s.muzzleColor || s.furColor;
+    if (darkMask) {
+      const mg = ctx.createLinearGradient(0, muzzleCy - ry * 1.25, 0, muzzleCy + ry * 0.2);
+      mg.addColorStop(0, s.furColor);
+      mg.addColorStop(1, s.muzzleColor || s.furColor);
+      ctx.fillStyle = mg;
+    } else {
+      ctx.fillStyle = s.muzzleColor || s.furColor;
+    }
     ctx.beginPath();
     ctx.moveTo(muzzleCx, muzzleCy - ry);
     ctx.bezierCurveTo(muzzleCx + rx * 0.62, muzzleCy - ry, muzzleCx + rx, muzzleCy - ry * 0.32, muzzleCx + rx, muzzleCy + ry * 0.16);
