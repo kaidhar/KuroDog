@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { CatSkinConfig, CatSpot } from './catSkins';
+import { resolveSpecies, shadeHex, type CatSkinConfig, type CatSpot } from './catSkins';
 
 const MAX_CUSTOM_SPOTS = 16;
 
@@ -81,6 +81,8 @@ export interface FurPalette3D {
   accent: string;
   accentRight: string;
   accentSide: string;
+  /** Dog snout colour (species 'dog' only; null hides the snout). */
+  muzzleColor?: string | null;
 }
 
 function parseRgbOrHexColor(raw: string | undefined | null, fallbackHex: string): { hex: string; opacity?: number } {
@@ -355,6 +357,13 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
       const isDark = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b < 0.16;
       const whiskerParsed = parseRgbOrHexColor(skin.whiskerColor, isDark ? '#d8dce4' : '#7f7268');
       const blushParsed = skin.blushColor ? parseRgbOrHexColor(skin.blushColor, '#f4889e').hex : null;
+      const isDog = resolveSpecies(skin) === 'dog';
+      const dogMuzzle = isDog
+        ? parseRgbOrHexColor(
+            skin.muzzleColor || skin.bellyBibColor,
+            shadeHex(furHex, isDark ? 0.22 : 0.42),
+          ).hex
+        : null;
       return {
         id: skin.id || 'custom',
         fur: furHex,
@@ -385,7 +394,7 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
             ? parseRgbOrHexColor(skin.armColor, furHex).hex
             : null,
         blush: blushParsed,
-        inner: parseRgbOrHexColor(skin.earInnerColor, '#f0bcc0').hex,
+        inner: parseRgbOrHexColor(skin.earInnerColor, isDog ? furHex : '#f0bcc0').hex,
         stripes: pat === 'tabby' ? 1 : 0,
         muzzle: pat === 'tabby' || pat === 'bicolor' || pat === 'tuxedo' ? 1 : 0,
         bib: skin.bellyBibColor || pat === 'bicolor' || pat === 'tuxedo' ? 1 : 0,
@@ -399,7 +408,13 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         toe: '#bdb5aa',
         whisker: whiskerParsed.hex,
         whiskerOpacity: whiskerParsed.opacity ?? 0.6,
-        nose: skin.noseColor ? parseRgbOrHexColor(skin.noseColor, '#ee8e9e').hex : (isDark ? null : '#ee8e9e'),
+        nose: skin.noseColor
+          ? parseRgbOrHexColor(skin.noseColor, '#ee8e9e').hex
+          : isDog
+            ? '#2a2220'
+            : isDark
+              ? null
+              : '#ee8e9e',
         mouth: skin.mouthColor ? parseRgbOrHexColor(skin.mouthColor, '#5e5550').hex : (isDark ? null : '#5e5550'),
         eyebrow: parseRgbOrHexColor(skin.eyebrowColor, isDark ? '#e8e2d4' : (skin.outlineColor || '#4a3d35')).hex,
         eyeTop: parseRgbOrHexColor(skin.eyeColorTop, '#4a88d8').hex,
@@ -419,11 +434,12 @@ export function resolveFurPalette3D(skin: CatSkinConfig, style: RenderStyle3D): 
         accent,
         accentRight,
         accentSide,
+        muzzleColor: dogMuzzle,
       };
   }
 }
 
-export type FurPart = 'CAT_BODY' | 'QUADRUPED' | 'EAR' | 'TAIL' | 'ARM' | 'PAW';
+export type FurPart = 'CAT_BODY' | 'QUADRUPED' | 'EAR' | 'TAIL' | 'ARM' | 'PAW' | 'SNOUT';
 
 /**
  * Unified rest-space GLSL fur shader crafted specifically for KuroCat's
@@ -451,6 +467,7 @@ export class FurShaderSystem {
       uShade: { value: 1.0 },
       uIsDarkFur: { value: 1.0 },
       uPawColor: { value: new THREE.Color('#151417') },
+      uMuzzleCol: { value: new THREE.Color('#f3dcae') },
       uEarOuter: { value: new THREE.Color('#141315') },
       uEarOuterAmt: { value: 0 },
       uEarTip: { value: new THREE.Color('#141315') },
@@ -592,7 +609,7 @@ export class FurShaderSystem {
     `;
 
     const fragmentShader = `
-      uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uEarTip, uArmColor, uTailBase, uTailTip;
+      uniform vec3 uFur, uLight, uDark, uPatchA, uPatchB, uPoint, uInner, uPawColor, uEarOuter, uEarTip, uArmColor, uTailBase, uTailTip, uMuzzleCol;
       uniform float uStripes, uMuzzle, uBib, uCalico, uTuxedo, uPoints, uInnerAmt, uShade, uIsDarkFur, uEarOuterAmt, uEarTipAmt, uArmColorAmt, uTailBaseAmt, uTailTipAmt, uTailStripes;
       uniform int uSpotCount;
       uniform vec4 uSpotPos[${MAX_CUSTOM_SPOTS}];
@@ -626,6 +643,10 @@ export class FurShaderSystem {
 
       void main() {
         vec3 col = uFur;
+        #ifdef SNOUT
+          // Dog snout: muzzle colour, a touch darker toward the chin underside
+          col = uMuzzleCol * mix(0.9, 1.0, smoothstep(-0.7, 0.2, vRest.y));
+        #endif
         vec3 p = vRest;
         float light = 0.0, dark = 0.0, inner = 0.0, point = 0.0;
         float pa = 0.0, pb = 0.0;
@@ -940,6 +961,7 @@ export class FurShaderSystem {
     setColor('uPoint', p.point);
     setColor('uInner', p.inner);
     setColor('uPawColor', p.paw);
+    if (p.muzzleColor) setColor('uMuzzleCol', p.muzzleColor);
     this.uniforms.uStripes.value = p.stripes;
     this.uniforms.uMuzzle.value = p.muzzle;
     this.uniforms.uBib.value = p.bib;

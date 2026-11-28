@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getActiveLocale } from './i18n';
 import { macbookFinishes } from './macbookFinish';
 import { paintMacBookLegend } from './macbookLegend';
 import {
@@ -481,7 +482,9 @@ function makeSoftShadowTexture(): THREE.CanvasTexture {
 }
 
 function makePrivacyTexture(): THREE.CanvasTexture {
-  const hit = miscTextureCache.get('privacy:shield');
+  const zh = getActiveLocale().startsWith('zh');
+  const cacheKey = zh ? 'privacy:shield' : 'privacy:shield:en';
+  const hit = miscTextureCache.get(cacheKey);
   if (hit) return hit;
   const pCanvas = document.createElement('canvas');
   pCanvas.width = 512;
@@ -496,10 +499,10 @@ function makePrivacyTexture(): THREE.CanvasTexture {
   pg.fillStyle = '#fbcfe8';
   pg.textAlign = 'center';
   pg.textBaseline = 'middle';
-  pg.fillText('🔒 密码防偷窥 · 已隐藏按键', 256, 80);
+  pg.fillText(zh ? '🔒 密码防偷窥 · 已隐藏按键' : '🔒 Password typing · keys hidden', 256, 80);
   const pTex = new THREE.CanvasTexture(pCanvas);
   pTex.colorSpace = THREE.SRGBColorSpace;
-  miscTextureCache.set('privacy:shield', pTex);
+  miscTextureCache.set(cacheKey, pTex);
   return pTex;
 }
 

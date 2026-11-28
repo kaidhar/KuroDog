@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   resolveCatContour,
+  resolveSpecies,
   type CatContourResolved,
   type CatEarShape,
   type CatSkinConfig,
@@ -946,6 +947,17 @@ export class KuroCatEngine3D {
   private eyePatchRy = EYE_MAX_RY;
   private noseBaseY = -0.042;
   private mouthEnabled = true;
+  // Dog (species 'dog') face parts: protruding snout, wet nose glint, philtrum, open pant mouth
+  private isDog = false;
+  private tailCurl = false;
+  private tongueOut = false;
+  private wagPhase = 0;
+  private snout = { on: false, cy: -0.125, cz: 0.44, rx: 0.2, ry: 0.14, rz: 0.17 };
+  private snoutMesh!: THREE.Mesh;
+  private noseGlint!: THREE.Mesh;
+  private philtrumTube!: TaperTube3D;
+  private dogMouthMesh!: THREE.Mesh;
+  private snoutShadow!: THREE.Mesh;
   private whiskerMesh!: THREE.Mesh;
   private eyebrowMesh!: THREE.Mesh;
   private noseMesh!: THREE.Mesh;
@@ -1080,6 +1092,24 @@ export class KuroCatEngine3D {
     new THREE.Vector3(1.26, 0.42, -0.18),
     new THREE.Vector3(1.36, 0.56, -0.16),
     new THREE.Vector3(1.48, 0.62, -0.14),
+  ];
+  // Happy raised dog tail (species 'dog' without tailCurl): angled up and out, wags side to side
+  private readonly tailDogPts = [
+    new THREE.Vector3(0.56, 0.24, -0.14),
+    new THREE.Vector3(0.82, 0.30, -0.24),
+    new THREE.Vector3(1.00, 0.46, -0.28),
+    new THREE.Vector3(1.12, 0.66, -0.28),
+    new THREE.Vector3(1.20, 0.86, -0.26),
+    new THREE.Vector3(1.24, 1.00, -0.24),
+  ];
+  // Curled sickle tail (tailCurl, e.g. Indie): rises off the right hip and curls back over the rump
+  private readonly tailCurlPts = [
+    new THREE.Vector3(0.56, 0.24, -0.14),
+    new THREE.Vector3(0.88, 0.30, -0.30),
+    new THREE.Vector3(1.06, 0.58, -0.36),
+    new THREE.Vector3(1.00, 0.88, -0.38),
+    new THREE.Vector3(0.82, 1.00, -0.38),
+    new THREE.Vector3(0.66, 0.92, -0.36),
   ];
   private readonly tailSleepPts = [
     new THREE.Vector3(0.56, 0.12, -0.14),
@@ -1677,6 +1707,67 @@ export class KuroCatEngine3D {
       this.faceGroup.add(this.noseMesh, this.mouthTube.mesh, this.blepMesh);
       this.headMount.add(this.faceGroup);
 
+      // 8-dog) Snout + nose glint + philtrum + open pant mouth (only visible for species 'dog')
+      this.snoutMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), this.furSystem.createMaterial('SNOUT'));
+      this.snoutMesh.visible = false;
+      this.headMount.add(this.snoutMesh);
+      this.petMeshes.push(this.snoutMesh);
+
+      this.noseGlint = new THREE.Mesh(
+        new THREE.CircleGeometry(1, 16),
+        new THREE.MeshBasicMaterial({
+          color: '#ffffff',
+          transparent: true,
+          opacity: 0.6,
+          depthTest: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -6,
+          polygonOffsetUnits: -6,
+        }),
+      );
+      this.noseGlint.renderOrder = 14;
+      this.noseGlint.visible = false;
+      this.noseMesh.add(this.noseGlint);
+
+      this.philtrumTube = new TaperTube3D(8, 4, this.mouthMat, 12);
+      this.philtrumTube.mesh.visible = false;
+
+      const pantShape = new THREE.Shape();
+      pantShape.moveTo(-0.086, 0.006);
+      pantShape.quadraticCurveTo(0, -0.014, 0.086, 0.006);
+      pantShape.bezierCurveTo(0.08, -0.112, -0.08, -0.112, -0.086, 0.006);
+      this.dogMouthMesh = new THREE.Mesh(
+        new THREE.ShapeGeometry(pantShape, 16),
+        new THREE.MeshBasicMaterial({
+          color: '#6e2430',
+          depthTest: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+          polygonOffsetUnits: -2,
+        }),
+      );
+      this.dogMouthMesh.renderOrder = 11;
+      this.dogMouthMesh.visible = false;
+      this.faceGroup.add(this.philtrumTube.mesh, this.dogMouthMesh);
+
+      // Soft contact shadow under the snout so it reads as sticking out of the face
+      this.snoutShadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(1, 1),
+        new THREE.MeshBasicMaterial({
+          color: '#3a220e',
+          map: makeBlushTexture(),
+          transparent: true,
+          opacity: 0.32,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      );
+      this.snoutShadow.renderOrder = 8;
+      this.snoutShadow.visible = false;
+      this.headMount.add(this.snoutShadow);
+
       // 8a) Expressive 3D Yawn Mouth (cat "ω" upper lip anchored strictly BELOW nose + soft rounded jaw & nested pink tongue!)
       const yawnY = -0.092;
       const yawnZ = Math.max(this.surfaceZ(0, yawnY), this.surfaceZ(0, yawnY - 0.06)) + 0.030;
@@ -2067,6 +2158,20 @@ export class KuroCatEngine3D {
 
   private buildNoseGeometry(shape: CatContourResolved['noseShape'], scale: number): THREE.BufferGeometry {
     const sc = Math.max(0.45, Math.min(1.9, scale));
+    if (this.isDog) {
+      const w = shape === 'small' ? 0.05 : shape === 'wide' ? 0.082 : 0.068;
+      const geo = new THREE.SphereGeometry(1, 28, 18);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const taper = y < 0 ? 1 - 0.38 * -y : 1;
+        pos.setXYZ(i, x * w * sc * taper, y * 0.046 * sc, z * 0.04 * sc);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
     const s = new THREE.Shape();
     if (shape === 'round') {
       s.absellipse(0, 0, 0.042 * sc, 0.032 * sc, 0, Math.PI * 2, false, 0);
@@ -2137,6 +2242,64 @@ export class KuroCatEngine3D {
         },
         () => thick,
       );
+    }
+  }
+
+  private currentTailRest(): THREE.Vector3[] {
+    if (this.tailCurl) return this.tailCurlPts;
+    return this.isDog ? this.tailDogPts : this.tailRestPts;
+  }
+
+  /** Tail tube radius along u (0 root .. 1 tip). Fluffy dog tails get a feathered plume. */
+  private tailRadius(u: number): number {
+    const fluffyMul = this.tailFluffy ? 1.38 : 1.0;
+    if (this.isDog && this.tailFluffy) {
+      return mix(0.07, 0.046, u) * 1.2 * (1 + 0.38 * Math.sin(Math.min(1, u * 1.15) * Math.PI));
+    }
+    return mix(0.068, 0.044, u) * fluffyMul * (1 - 0.12 * Math.sin(u * Math.PI));
+  }
+
+  /** Dog mouth on the snout: philtrum + curved lips, dark open pant mouth and a hanging tongue. */
+  private updateDogMouth(contour: CatContourResolved, noseY: number): void {
+    const sn = this.snout;
+    const sc = Math.max(0.5, Math.min(1.8, contour.mouthScale)) * contour.muzzleScale;
+    const mY = sn.cy - sn.ry * 0.2 - contour.mouthOffsetY * 0.04;
+    const halfW = 0.088 * sc;
+    const thick = 0.0058 * Math.max(0.8, Math.sqrt(sc));
+    const lift = 0.012;
+    const flat = contour.mouthShape === 'flat';
+    this.mouthTube.update(
+      (t, out) => {
+        const u = mix(-1, 1, t);
+        const au = Math.abs(u);
+        const y = flat
+          ? mY - 0.008 * Math.sin(au * Math.PI)
+          : mY - 0.03 * sc * Math.sin(au * Math.PI) + 0.022 * sc * au * au;
+        const x = u * halfW;
+        out.set(x, y, this.surfaceZ(x, y) + lift);
+      },
+      () => thick,
+    );
+    const philTop = noseY - 0.04 * Math.max(0.45, Math.min(1.9, contour.noseScale));
+    this.philtrumTube.update(
+      (t, out) => {
+        const y = mix(philTop, mY, t);
+        out.set(0, y, this.surfaceZ(0, y) + lift);
+      },
+      () => thick,
+    );
+    const open = contour.mouthShape === 'open';
+    const mouthZ = this.surfaceZ(0, mY - 0.03) + 0.016;
+    this.dogMouthMesh.position.set(0, mY + 0.004, mouthZ);
+    this.dogMouthMesh.rotation.x = 0.42;
+    this.dogMouthMesh.scale.setScalar(sc);
+    const tongueY = open ? mY - 0.04 * sc : mY - 0.002;
+    this.blepMesh.position.set(0, tongueY, this.surfaceZ(0, tongueY - 0.03) + (open ? 0.03 : 0.02));
+    this.blepMesh.rotation.x = 0.36;
+    if (open) {
+      this.blepMesh.scale.set(1.4 * sc, 2.4 * sc, 1);
+    } else {
+      this.blepMesh.scale.set(1.35 * sc, 1.55 * sc, 1);
     }
   }
 
@@ -2262,6 +2425,19 @@ export class KuroCatEngine3D {
           [0.0, 0.295],
         ];
         break;
+      case 'tipped':
+        // Semi-erect dog ear (Indie / pariah): broad triangular base, tip folds forward below
+        earPts = [
+          [0.205, -0.05],
+          [0.195, 0.06],
+          [0.17, 0.17],
+          [0.135, 0.27],
+          [0.09, 0.355],
+          [0.045, 0.405],
+          [0.014, 0.425],
+          [0.0, 0.43],
+        ];
+        break;
       case 'floppy':
         // Plush hanging puppy / lop-bunny ear flap (soft fold crown draping generously alongside cheek!)
         earPts = [
@@ -2293,6 +2469,27 @@ export class KuroCatEngine3D {
       ...earPts.map(([r, y]) => new THREE.Vector2(r, y)),
     ];
     const geo = new THREE.LatheGeometry(new THREE.SplineCurve(earSplinePts).getSpacedPoints(20), 26);
+    if (shape === 'tipped') {
+      // Shade from the unfolded shape so the folded flap shows the darker ear-tip colour,
+      // then bend everything above the fold line forward and down around the x axis.
+      geo.setAttribute('rest', geo.attributes.position.clone());
+      const pos = geo.attributes.position;
+      const foldY = 0.265;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const k = smoothstep(foldY - 0.045, foldY + 0.05, y);
+        if (k <= 0) continue;
+        const th = 2.05 * k;
+        const dy = y - foldY;
+        const c = Math.cos(th);
+        const sn = Math.sin(th);
+        pos.setXYZ(i, x * (1 - 0.12 * k), foldY + dy * c - z * sn, dy * sn + z * c + 0.02 * k);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
     if (shape === 'folded') {
       const pos = geo.attributes.position;
       for (let i = 0; i < pos.count; i++) {
@@ -2358,6 +2555,8 @@ export class KuroCatEngine3D {
     const contour = resolveCatContour(skin);
     this.currentContour = contour;
     this.tailFluffy = Boolean(skin.tailFluffy);
+    this.tailCurl = Boolean(skin.tailCurl);
+    const isDog = resolveSpecies(skin) === 'dog';
 
     const key = [
       contour.faceShape,
@@ -2381,9 +2580,12 @@ export class KuroCatEngine3D {
       contour.eyebrowStyle,
       contour.blushScale.toFixed(3),
       contour.bodyChubbiness.toFixed(3),
+      isDog ? 'dog' : 'cat',
+      contour.muzzleScale.toFixed(3),
     ].join('|');
     if (key === this.lastContourKey) return;
     this.lastContourKey = key;
+    this.isDog = isDog;
 
     const hw = contour.headWidth;
     const jawSq = contour.jawSquareness;
@@ -2455,9 +2657,10 @@ export class KuroCatEngine3D {
     const nextEarGeo = this.buildEarGeometry(contour.earShape);
     const oldEarGeo = this.earGeo;
     this.earGeo = nextEarGeo;
+    const dogFloppy = isDog && contour.earShape === 'floppy';
     this.earMountX =
       (contour.earShape === 'floppy'
-        ? 0.56 * hw + jawSq * 0.055
+        ? (dogFloppy ? 0.53 : 0.56) * hw + jawSq * 0.055
         : 0.295 * mix(1.0, hw, 0.78) +
           jawSq * 0.075 +
           (contour.earShape === 'round'
@@ -2468,7 +2671,7 @@ export class KuroCatEngine3D {
       contour.earSpacing;
     this.earMountY =
       (contour.earShape === 'floppy'
-        ? 0.22 + jawSq * 0.04
+        ? (dogFloppy ? 0.29 : 0.22) + jawSq * 0.04
         : 0.255 +
           jawSq * 0.105 +
           (contour.earShape === 'round'
@@ -2490,7 +2693,9 @@ export class KuroCatEngine3D {
               ? 0.44
               : contour.earShape === 'floppy'
                 ? -0.24
-                : 0.06) + contour.earTilt;
+                : contour.earShape === 'tipped'
+                  ? 0.2
+                  : 0.06) + contour.earTilt;
     this.earBaseScale = contour.earScale;
     for (const e of this.ears) {
       e.mesh.geometry = nextEarGeo;
@@ -2498,6 +2703,26 @@ export class KuroCatEngine3D {
       e.group.scale.set(this.earBaseScale, this.earBaseScale * 1.04, this.earBaseScale);
     }
     oldEarGeo.dispose();
+
+    // Dog snout: an ellipsoid sunk into the lower face so its front sticks out like a muzzle
+    if (isDog) {
+      const ms = contour.muzzleScale;
+      const cy = -0.145 + contour.noseOffsetY * -0.03;
+      const rx = 0.25 * ms;
+      const ry = 0.165 * ms;
+      const rz = 0.2 * ms;
+      const cz = this.headSurfaceZ(0, cy) - 0.07 * ms;
+      this.snout = { on: true, cy, cz, rx, ry, rz };
+      this.snoutMesh.position.set(0, cy, cz);
+      this.snoutMesh.scale.set(rx, ry, rz);
+      const oldShadow = this.snoutShadow.geometry;
+      this.snoutShadow.geometry = this.makeCurvedFacePatchGeo(0, cy - ry * 0.98, rx * 1.05, ry * 0.62, 0.004, 14);
+      oldShadow.dispose();
+    } else {
+      this.snout = { ...this.snout, on: false };
+    }
+    this.snoutMesh.visible = this.snout.on;
+    this.snoutShadow.visible = this.snout.on;
 
     // Re-conform curved eyes, blush, closed arcs, squint slits, nose, mouth, blep, eyebrows & whiskers onto the new face surface
     const eScale = contour.eyeScale;
@@ -2555,22 +2780,33 @@ export class KuroCatEngine3D {
       );
     }
 
-    const NY = -0.042 - contour.noseOffsetY * 0.055;
+    const NY = isDog ? this.snout.cy + this.snout.ry * 0.5 : -0.042 - contour.noseOffsetY * 0.055;
     this.noseBaseY = NY;
     const oldNoseGeo = this.noseMesh.geometry;
     this.noseMesh.geometry = this.buildNoseGeometry(contour.noseShape, contour.noseScale);
     oldNoseGeo.dispose();
-    this.noseMesh.position.set(0, NY, this.surfaceZ(0, NY) + 0.024);
+    this.noseMesh.position.set(0, NY, isDog ? this.surfaceZ(0, NY) - 0.012 : this.surfaceZ(0, NY) + 0.024);
+    this.noseMesh.rotation.x = isDog ? -0.3 : 0;
+    this.noseGlint.visible = isDog;
+    if (isDog) {
+      const ns = Math.max(0.45, Math.min(1.9, contour.noseScale));
+      this.noseGlint.position.set(-0.022 * ns, 0.018 * ns, 0.04 * ns);
+      this.noseGlint.scale.set(0.016 * ns, 0.009 * ns, 1);
+    }
 
     const yawnZ = Math.max(this.surfaceZ(0, -0.092), this.surfaceZ(0, -0.152)) + 0.030;
     this.yawnGroup.position.set(0, -0.092, yawnZ);
     this.yowlMouthMesh.position.set(0, -0.084, yawnZ + 0.002);
     this.lickTongueMesh.position.set(0, -0.112, this.surfaceZ(0, -0.112) + 0.032);
-    this.updateMouthTube(contour.mouthShape, contour.mouthScale, NY, contour.mouthOffsetY);
-
-    const blepY = NY - 0.034 - contour.mouthOffsetY * 0.048;
-    this.blepMesh.position.set(0, blepY, this.surfaceZ(0, blepY - 0.02) + 0.022);
-    this.blepMesh.scale.setScalar(contour.mouthScale);
+    if (isDog) {
+      this.updateDogMouth(contour, NY);
+    } else {
+      this.updateMouthTube(contour.mouthShape, contour.mouthScale, NY, contour.mouthOffsetY);
+      const blepY = NY - 0.034 - contour.mouthOffsetY * 0.048;
+      this.blepMesh.position.set(0, blepY, this.surfaceZ(0, blepY - 0.02) + 0.022);
+      this.blepMesh.scale.setScalar(contour.mouthScale);
+      this.blepMesh.rotation.x = 0;
+    }
 
     const oldWhiskers = this.whiskerMesh.geometry;
     this.whiskerMesh.geometry = this.buildWhiskersGeometry();
@@ -2583,8 +2819,20 @@ export class KuroCatEngine3D {
     this.eyebrowMesh.visible = contour.eyebrowStyle !== 'none';
   }
 
-  /** Mathematically exact Z depth on the front face of our Lathe/squircle body at headMount-local (x, y). */
+  /** Front-face Z at headMount-local (x, y), including the dog snout when one is shown. */
   private surfaceZ(x: number, y: number): number {
+    const z = this.headSurfaceZ(x, y);
+    const sn = this.snout;
+    if (!sn.on) return z;
+    const u = x / sn.rx;
+    const v = (y - sn.cy) / sn.ry;
+    const d = 1 - u * u - v * v;
+    if (d <= 0) return z;
+    return Math.max(z, sn.cz + sn.rz * Math.sqrt(d));
+  }
+
+  /** Mathematically exact Z depth on the front face of our Lathe/squircle body at headMount-local (x, y). */
+  private headSurfaceZ(x: number, y: number): number {
     const ly = HEAD_CY + y;
     const R = Math.max(0.05, this.radiusAtY(ly));
     const ux = clamp(x / R, -0.985, 0.985);
@@ -2940,7 +3188,13 @@ export class KuroCatEngine3D {
     this.faceGroup.visible = showNose || this.mouthEnabled;
     this.noseMesh.visible = showNose;
     this.mouthTube.mesh.visible = this.mouthEnabled;
-    this.blepMesh.visible = this.mouthEnabled && this.currentContour.mouthShape === 'blep';
+    this.tongueOut =
+      this.mouthEnabled &&
+      (this.currentContour.mouthShape === 'blep' || (this.isDog && this.currentContour.mouthShape === 'open'));
+    this.blepMesh.visible = this.tongueOut;
+    this.philtrumTube.mesh.visible = this.isDog && this.mouthEnabled;
+    this.dogMouthMesh.visible = this.isDog && this.mouthEnabled && this.currentContour.mouthShape === 'open';
+    catAudio.setDogVoice(this.isDog);
     if (p.nose) this.noseMat.color.set(p.nose);
     if (p.mouth) this.mouthMat.color.set(p.mouth);
     this.eyebrowMat.color.set(p.eyebrow || p.lid);
@@ -3144,12 +3398,13 @@ export class KuroCatEngine3D {
       arm.paw.scale.set(0.120, 0.078, 0.112);
       arm.paw.rotation.set(0, 0, 0);
     }
-    for (let i = 0; i < this.tailRestPts.length; i++) {
-      this.attachLocal(this.tailRestPts[i], this.tailCurve.points[i]);
+    const tailRest = this.currentTailRest();
+    for (let i = 0; i < tailRest.length; i++) {
+      this.attachLocal(tailRest[i], this.tailCurve.points[i]);
     }
     this.tailLimb.update(
       (uu, out) => this.tailCurve.getPoint(uu, out),
-      (uu) => mix(0.068, 0.044, uu) * (this.tailFluffy ? 1.38 : 1.0) * (1 - 0.12 * Math.sin(uu * Math.PI)),
+      (uu) => this.tailRadius(uu),
     );
   }
 
@@ -5712,12 +5967,16 @@ export class KuroCatEngine3D {
       }
       const showRestMouth = this.mouthEnabled && mouthOpen < 0.18;
       this.mouthTube.mesh.visible = showRestMouth;
-      this.blepMesh.visible = showRestMouth && this.currentContour.mouthShape === 'blep';
+      this.blepMesh.visible = showRestMouth && this.tongueOut;
+      this.philtrumTube.mesh.visible = showRestMouth && this.isDog;
+      this.dogMouthMesh.visible = showRestMouth && this.isDog && this.currentContour.mouthShape === 'open';
     } else {
       this.yawnGroup.visible = false;
       this.yowlMouthMesh.visible = false;
       this.mouthTube.mesh.visible = this.mouthEnabled;
-      this.blepMesh.visible = this.mouthEnabled && this.currentContour.mouthShape === 'blep';
+      this.blepMesh.visible = this.tongueOut;
+      this.philtrumTube.mesh.visible = this.mouthEnabled && this.isDog;
+      this.dogMouthMesh.visible = this.mouthEnabled && this.isDog && this.currentContour.mouthShape === 'open';
     }
     const treatTongueLick = this.treatPhase === 'licking' ? 0.52 + 0.48 * Math.sin(this.treatLickPhase) : 0;
     const treatAfterglowLip =
@@ -5987,6 +6246,10 @@ export class KuroCatEngine3D {
     const treatTailBoost = this.treatActive ? (this.treatPhase === 'licking' ? 2.1 : 1.75) : 0;
     const swayRate = (mix(1.0, 2.5, this.excite) + treatTailBoost) * (1 - 0.75 * this.sleepAmt);
     this.tailPhase = (this.tailPhase + dt * swayRate) % (Math.PI * 200);
+    // Dogs wag: faster and wider when typing / being petted, calm when asleep
+    const wagRate = this.isDog ? mix(7.5, 17.0, this.excite) * (1 - 0.85 * this.sleepAmt) : 0;
+    this.wagPhase = (this.wagPhase + dt * wagRate) % (Math.PI * 200);
+    const wagAmp = this.isDog ? (0.035 + 0.075 * this.excite) * (1 - 0.9 * this.sleepAmt) : 0;
     const tailSway =
       (1 - 0.7 * this.sleepAmt) * (1 + 0.42 * curious + (this.treatActive ? 0.55 : 0)) +
       (act && act.kind === 'tail' ? 1.35 * actEnv : 0);
@@ -5995,9 +6258,10 @@ export class KuroCatEngine3D {
     const loose = this.tmpTailLoose;
     const tmpTail = this.tmpTailScratch;
     this.catRoot.updateMatrixWorld(false);
-    for (let i = 0; i < this.tailRestPts.length; i++) {
-      const w = i / (this.tailRestPts.length - 1);
-      const pt = this.tailCurve.points[i].lerpVectors(this.tailRestPts[i], this.tailSleepPts[i], this.sleepAmt);
+    const tailRest = this.currentTailRest();
+    for (let i = 0; i < tailRest.length; i++) {
+      const w = i / (tailRest.length - 1);
+      const pt = this.tailCurve.points[i].lerpVectors(tailRest[i], this.tailSleepPts[i], this.sleepAmt);
       if (this.stretchAmt > 0.01) {
         tmpTail.copy(this.tailStretchPts[i]);
         tmpTail.x += Math.sin(t * 18) * 0.05 * w * this.stretchAmt;
@@ -6020,6 +6284,11 @@ export class KuroCatEngine3D {
       }
       pt.x += Math.sin(this.tailPhase * 1.5 + i * 0.68) * 0.045 * w * tailSway;
       pt.y += Math.sin(this.tailPhase * 1.25 + i * 0.85) * 0.05 * w * w * tailSway;
+      if (wagAmp > 0) {
+        const wag = Math.sin(this.wagPhase - i * 0.35) * wagAmp * w * w * (this.tailCurl ? 0.6 : 1);
+        pt.x += wag * 0.55;
+        pt.z += wag;
+      }
       this.attachLocal(pt, attached);
       loose.copy(pt).add(this.catRoot.position);
       pt.lerpVectors(attached, loose, smoothstep(0.1, 0.7, w));
@@ -6096,7 +6365,7 @@ export class KuroCatEngine3D {
     if (showTail) {
       this.tailLimb.update(
         (u, out) => this.tailCurve.getPoint(u, out),
-        (u) => mix(0.068, 0.044, u) * fluffyMul * (1 - 0.12 * Math.sin(u * Math.PI)),
+        (u) => this.tailRadius(u),
       );
     }
 
