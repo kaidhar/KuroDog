@@ -50,7 +50,9 @@ const D = Math.PI / 180;
 const SIDES = ['L', 'R'] as const;
 
 /** Seated pose, as absolute side-plane angles in degrees (0 = pointing forward, 90 = up, -90 = down). */
-const SIT_THETA = 42; // body pitch about the hips
+const SIT_THETA = 54; // body pitch about the hips (upright sit)
+/** Knees point outwards in a sit, so the haunches show beside the front legs (deg about the vertical). */
+const THIGH_SPLAY = 30;
 const SIT_TARGET: Record<string, number | 'keep'> = {
   neck1: 82,
   neck2: 86,
@@ -62,9 +64,9 @@ for (const s of SIDES) {
     [`upperarm${s}`]: -96,
     [`forearm${s}`]: -88,
     [`frontpaw${s}`]: 'keep',
-    [`thigh${s}`]: -12,
-    [`shin${s}`]: -150,
-    [`hock${s}`]: -8,
+    [`thigh${s}`]: 6,
+    [`shin${s}`]: -146,
+    [`hock${s}`]: -2,
     [`hindpaw${s}`]: 'keep',
   });
 }
@@ -101,17 +103,54 @@ const JAW_OPEN = 24 * D;
 /** Lid swing at full close (deg): the upper lid comes down, the lower lid comes up, they meet mid-eye. */
 const LID_UP = 62;
 const LID_LO = 44;
-const TONGUE_SWING = 11 * D;
-const TONGUE_SLIDE = 0.03;
+/** Upper lid at rest (deg): covers the top of the eye a little, so he looks relaxed, not startled. */
+const LID_REST = 10;
+/** The tongue slides forward over the lower lip, lifting a little to clear it; its tip (tongue2) then droops. */
+const TONGUE_SLIDE = 0.088;
+const TONGUE_LIFT = 0.011;
+const TONGUE_DROOP = 62 * D;
 /** While using the desk mouse: sideways shuffle (body units) and turn (rad) towards it. */
 const MOUSE_SHIFT = 0.42;
 const MOUSE_TURN = 0.3;
-/** Seated tail sweep towards +X (rad), so the curl is visible from the front camera. */
-const TAIL_OUT = 78 * D;
+/**
+ * Seated tail, as in the approved sitting sheet: it lies on the floor behind him, sweeps round to his left
+ * (+X, screen right) and curls up at the tip. One direction per tail bone, in model space (Y up, +Z forward).
+ */
+const TAIL_DIRS: Array<[number, number, number]> = [
+  [0.3, -0.8, -0.52],
+  [0.7, -0.3, -0.65],
+  [1.0, -0.02, -0.1],
+  [0.8, 0.1, 0.59],
+  [0.45, 0.45, 0.77],
+  [0.1, 0.75, 0.65],
+];
 /** Collar radius around the neck, in model metres (measured: the neck ring is ~0.12 m out from its axis). */
 const NECK_R = 0.118;
 /** Where along neck1 -> neck2 the collar sits. */
 const COLLAR_AT = 0.62;
+
+/**
+ * The app renders with no tone mapping (its own shaders are unlit). Lit PBR materials then clip and oversaturate, so
+ * the model's materials apply the ACES filmic curve themselves (same fit three.js uses), before the sRGB encode.
+ */
+const FILMIC_GLSL = `
+vec3 indyRRT( vec3 v ) { vec3 a = v * ( v + 0.0245786 ) - 0.000090537; vec3 b = v * ( 0.983729 * v + 0.4329510 ) + 0.238081; return a / b; }
+vec3 indyFilmic( vec3 color ) {
+  const mat3 inM = mat3( vec3( 0.59719, 0.07600, 0.02840 ), vec3( 0.35458, 0.90834, 0.13383 ), vec3( 0.04823, 0.01566, 0.83777 ) );
+  const mat3 outM = mat3( vec3( 1.60475, -0.10208, -0.00327 ), vec3( -0.53108, 1.10813, -0.07276 ), vec3( -0.07367, -0.00605, 1.07602 ) );
+  color *= 1.0 / 0.6;
+  return clamp( outM * indyRRT( inM * color ), 0.0, 1.0 );
+}
+`;
+function applyFilmicTone(mat: THREE.Material): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', `${FILMIC_GLSL}
+void main() {`)
+      .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb = indyFilmic( gl_FragColor.rgb );');
+  };
+  mat.customProgramCacheKey = () => 'indy-filmic';
+}
 
 const AX = new THREE.Vector3(1, 0, 0);
 const AY = new THREE.Vector3(0, 1, 0);
@@ -193,17 +232,24 @@ export class IndyGlbModel {
         const std = m as THREE.MeshStandardMaterial;
         if (std.isMeshStandardMaterial) {
           std.envMap = env;
-          std.envMapIntensity = 0.55;
+          std.envMapIntensity = std.name === 'indy_eye' ? 0.35 : 1.0;
+          if (std.name === 'indy_tongue') {
+            // a fuller pink: the exported tone washed out under the room light
+            std.color.set('#d8566a');
+            std.roughness = 0.55;
+            (std as THREE.MeshPhysicalMaterial).clearcoat = 0;
+          }
+          applyFilmicTone(std);
           std.needsUpdate = true;
         }
       }
     });
-    const hemi = new THREE.HemisphereLight(0xfff4e8, 0x8a7a6a, 1.15);
-    const key = new THREE.DirectionalLight(0xfff1e0, 1.6);
-    key.position.set(-1.2, 2.4, 2.6);
-    const rim = new THREE.DirectionalLight(0xffe2c4, 0.7);
-    rim.position.set(1.6, 1.8, -2.2);
-    this.root.add(hemi, key, rim, key.target, rim.target);
+    // Matches the neutral viewer the model was approved in: without the filmic curve the app's plain output
+    // clipped his golden coat to a saturated orange.
+    const key = new THREE.DirectionalLight(0xffffff, 1.4);
+    key.position.set(2, 4, 3);
+    const ambient = new THREE.AmbientLight(0xffffff, 0.35);
+    this.root.add(key, key.target, ambient);
 
     this.root.add(model);
     this.root.updateMatrixWorld(true);
@@ -263,6 +309,18 @@ export class IndyGlbModel {
       spin[n] = inherited + phi;
       if (phi) this.rotateModel(b, this.q3.setFromAxisAngle(AX, phi * D));
     }
+    SIDES.forEach((sd) => {
+      const th = this.bone(`thigh${sd}`);
+      if (th) this.rotateModel(th, this.q3.setFromAxisAngle(AY, (sd === 'L' ? THIGH_SPLAY : -THIGH_SPLAY) * D));
+    });
+    // lay the tail on the floor: aim each tail bone (its +Y runs along the bone) at its seated direction
+    TAIL_DIRS.forEach((dir, i) => {
+      const b = this.bone(`tail${i + 1}`);
+      if (!b) return;
+      const cur = this.v1.set(0, 1, 0).applyQuaternion(this.modelQ(b, this.q2)).normalize();
+      const want = this.v2.set(dir[0], dir[1], dir[2]).normalize();
+      this.rotateModel(b, this.q3.setFromUnitVectors(cur, want));
+    });
     m.updateMatrixWorld(true);
     for (const [n, b] of this.bones) {
       this.baseLocal.set(n, b.quaternion.clone());
@@ -356,18 +414,51 @@ export class IndyGlbModel {
     const eye = this.bone('eyeL') ?? this.bone('head');
     if (!eye) return;
     const eyeY = this.modelPos(eye, this.v1).y;
-    let floor = Infinity;
-    for (const n of ['hindpawL', 'hindpawR', 'hockL', 'hockR']) {
-      const b = this.bone(n);
-      if (b) floor = Math.min(floor, this.modelPos(b, this.v2).y);
-    }
-    floor -= 0.035;
+    const floor = this.hindFloorY();
     const chest = this.modelPos(this.bone('chest')!, this.v3);
     const pelvis = this.modelPos(this.bone('pelvis')!, this.v4);
     this.seat.eyeY = eyeY;
     this.seat.floor = floor;
     this.seat.midZ = (chest.z + pelvis.z) / 2;
     this.applySize();
+  }
+
+  /** Lowest point of the seated hindquarters (rump, hind legs and feet) in model space: that is what rests on the floor. */
+  private hindFloorY(): number {
+    let body: THREE.SkinnedMesh | null = null;
+    this.model!.traverse((o) => {
+      const sm = o as THREE.SkinnedMesh;
+      if (sm.isSkinnedMesh && (!body || sm.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = sm;
+    });
+    let floor = Infinity;
+    if (body) {
+      const sm = body as THREE.SkinnedMesh;
+      sm.skeleton.update();
+      const hind = sm.skeleton.bones.map((b) => /^(pelvis|thigh|shin|hock|hindpaw)/.test(b.name));
+      const si = sm.geometry.attributes.skinIndex;
+      const sw = sm.geometry.attributes.skinWeight;
+      for (let i = 0; i < si.count; i++) {
+        let best = 0;
+        let bw = -1;
+        for (let k = 0; k < 4; k++) {
+          const w = sw.getComponent(i, k);
+          if (w > bw) {
+            bw = w;
+            best = si.getComponent(i, k);
+          }
+        }
+        if (!hind[best]) continue;
+        sm.getVertexPosition(i, this.v3);
+        if (this.v3.y < floor) floor = this.v3.y;
+      }
+    }
+    if (!Number.isFinite(floor)) {
+      for (const n of ['hindpawL', 'hindpawR', 'hockL', 'hockR']) {
+        const b = this.bone(n);
+        if (b) floor = Math.min(floor, this.modelPos(b, this.v2).y - 0.035);
+      }
+    }
+    return floor;
   }
 
   /** Overall size relative to the default fit (1 = eye line at EYE_LINE_Y). */
@@ -446,30 +537,26 @@ export class IndyGlbModel {
       // upper and lower lids meet across the middle of the eye; happy shifts the closing to the lower lid
       const lid = THREE.MathUtils.clamp(d.lid, 0, 1);
       const hap = THREE.MathUtils.clamp(d.happyEyes, 0, 1);
-      this.rotBase(`lid${s}`, AX, lid * (LID_UP - 12 * hap) * D);
+      this.rotBase(`lid${s}`, AX, (LID_REST + lid * (LID_UP - LID_REST - 12 * hap)) * D);
       this.rotBase(`lidlo${s}`, AX, -lid * (LID_LO + 14 * hap) * D);
     }
-    // tail: sweeps out to his left (+X, screen right) so it shows beside the hip like the old tail, then wags.
-    // The seated tail stands straight up behind the back, so it is rolled about the forward axis; rolling the
-    // later joints too twists the tip flat, so only the first two roll.
-    this.rotBase('tail1', AZ, -TAIL_OUT);
-    this.rotBase('tail2', AZ, -TAIL_OUT * 0.25);
+    // tail: it rests on the floor (see TAIL_DIRS); wagging sweeps it side to side from the root
     this.rotBase('tail1', AY, d.tailWag * 0.55);
     this.rotBase('tail2', AY, d.tailWag * 0.3);
     this.rotBase('tail3', AY, d.tailWag * 0.2);
     this.rotBase('tail1', AX, -d.tailLift);
-    // mouth: the lower jaw drops; the tongue swings down and slides out along the jaw
+    // mouth: the lower jaw drops; the tongue slides out over the lower lip and its tip droops
     const jaw = THREE.MathUtils.clamp(d.jaw, 0, 1);
     const tongue = THREE.MathUtils.clamp(d.tongue, 0, 1);
     this.rotBase('jaw', AX, jaw * JAW_OPEN);
-    this.rotBase('tongue', AX, tongue * TONGUE_SWING);
     const tb = this.bone('tongue');
     const tp = this.baseParentQ.get('tongue');
     if (tb && tp && tongue > 0) {
       // forward (+Z) in the jaw's seated frame
-      this.v1.set(0, 0, TONGUE_SLIDE * tongue).applyQuaternion(this.q1.copy(tp).invert());
+      this.v1.set(0, TONGUE_LIFT * tongue, TONGUE_SLIDE * tongue).applyQuaternion(this.q1.copy(tp).invert());
       tb.position.add(this.v1);
     }
+    this.rotBase('tongue2', AX, THREE.MathUtils.smoothstep(tongue, 0.45, 1) * TONGUE_DROOP);
 
     this.model.updateMatrixWorld(true);
     this.leanToReach(d.paws);

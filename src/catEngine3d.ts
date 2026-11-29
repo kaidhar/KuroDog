@@ -6527,7 +6527,7 @@ export class KuroCatEngine3D {
     const pantBreath = 0.5 + 0.5 * Math.sin(this.pantPhase);
     this.glbJaw = Math.max(
       Math.min(1, mouthOpen),
-      this.pantAmt * (0.4 + 0.18 * pantBreath),
+      this.pantAmt * (0.55 + 0.2 * pantBreath),
       treatTongueEff * 0.32,
       this.groomLickAmt * 0.22,
     );
@@ -7307,7 +7307,7 @@ export class KuroCatEngine3D {
   private driveIndyGlb(): void {
     const d = this.glbDrive;
     // the camera looks down on him: lift the resting head so he meets your eye; bow it when hiding (privacy)
-    d.headPitch = this.headRot.pitch - 0.2 + 0.45 * this.privacyClose;
+    d.headPitch = this.headRot.pitch - 0.32 + 0.55 * this.privacyClose;
     d.headYaw = this.headRot.yaw;
     d.headRoll = this.headRot.roll;
     d.leanX = Math.atan2(this.bend.z, HEAD_CY);
@@ -7324,11 +7324,11 @@ export class KuroCatEngine3D {
     d.tailLift = 0;
     d.paws[0] = d.paws[1] = null;
     for (const arm of this.arms) d.paws[arm.s > 0 ? 0 : 1] = arm.hand;
-    // happy (chin scratch, treat bliss): eyes curve shut and the mouth falls open in a soft smile
+    // happy (chin scratch, treat bliss, petting): eyes curve shut; the mouth stays in its closed smile, as designed
     this.glbHappySm += (this.glbHappy - this.glbHappySm) * 0.18;
     d.happyEyes = this.glbHappySm;
-    d.jaw = Math.max(this.glbJaw, this.glbHappySm * 0.26);
-    d.tongue = Math.max(this.glbTongue, this.glbHappySm * 0.4);
+    d.jaw = this.glbJaw;
+    d.tongue = this.glbTongue;
     d.mouseReach = this.mouseReachW;
     this.indyGlb.apply(d);
 
