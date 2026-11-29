@@ -40,6 +40,8 @@ export interface IndyDrive {
   jaw: number;
   /** 0 in .. 1 hanging out over the lower lip (pant). */
   tongue: number;
+  /** 0..1 while a paw works the desk mouse (beside the keyboard, -X): he shuffles over and turns to it. */
+  mouseReach: number;
 }
 
 const D = Math.PI / 180;
@@ -95,6 +97,9 @@ const EYE_SPLAY = 5 * D;
 const JAW_OPEN = 24 * D;
 const TONGUE_SWING = 11 * D;
 const TONGUE_SLIDE = 0.03;
+/** While using the desk mouse: sideways shuffle (body units) and turn (rad) towards it. */
+const MOUSE_SHIFT = 0.34;
+const MOUSE_TURN = 0.3;
 /** Seated tail sweep towards +X (rad), so the curl is visible from the front camera. */
 const TAIL_OUT = 78 * D;
 /** Collar radius around the neck, in model metres (measured: the neck ring is ~0.12 m out from its axis). */
@@ -118,6 +123,10 @@ export class IndyGlbModel {
   private readonly basePos = new Map<string, THREE.Vector3>();
   private readonly baseParentQ = new Map<string, THREE.Quaternion>();
   private readonly headBaseQ = new THREE.Quaternion();
+  /** Chosen with the user on 2026-11-29 from a 1.0/1.2/1.35/1.5 comparison: 1.35 sits right next to the keyboard. */
+  private size = 1.35;
+  private readonly rootBase = new THREE.Vector3();
+  private readonly seat = { eyeY: 1, floor: 0, midZ: 0 };
   private readonly eyeRel = new THREE.Vector3(0, 0.06, 0.1);
   private readonly jawRel = new THREE.Vector3(0, -0.013, 0.045);
   private readonly noseRel = new THREE.Vector3(0, 0.033, 0.25);
@@ -304,6 +313,19 @@ export class IndyGlbModel {
     this.noseRel.sub(hp);
   }
 
+  /** World position of the front of the mouth (where a treat is held), following the head; false if not ready. */
+  mouthWorld(out: THREE.Vector3): boolean {
+    const head = this.bone('head');
+    if (!this.ready || !head || !this.model) return false;
+    const hp = this.modelPos(head, this.v2);
+    const cur = this.modelQ(head, this.q1);
+    const delta = this.q2.copy(cur).multiply(this.q3.copy(this.headBaseQ).invert());
+    // just under and behind the nose tip, at the lips
+    out.copy(this.noseRel).add(this.v3.set(0, -0.045, -0.025)).applyQuaternion(delta).add(hp);
+    this.model.localToWorld(out);
+    return true;
+  }
+
   /**
    * Tap zone for a world-space point on the model, using the face landmarks in the head's own frame so the
    * zones turn with the head.
@@ -334,11 +356,26 @@ export class IndyGlbModel {
       if (b) floor = Math.min(floor, this.modelPos(b, this.v2).y);
     }
     floor -= 0.035;
-    const s = EYE_LINE_Y / Math.max(0.2, eyeY - floor);
     const chest = this.modelPos(this.bone('chest')!, this.v3);
     const pelvis = this.modelPos(this.bone('pelvis')!, this.v4);
+    this.seat.eyeY = eyeY;
+    this.seat.floor = floor;
+    this.seat.midZ = (chest.z + pelvis.z) / 2;
+    this.applySize();
+  }
+
+  /** Overall size relative to the default fit (1 = eye line at EYE_LINE_Y). */
+  setSize(k: number): void {
+    this.size = Math.max(0.5, Math.min(2, k));
+    if (this.ready) this.applySize();
+  }
+
+  private applySize(): void {
+    const { eyeY, floor, midZ } = this.seat;
+    const s = (EYE_LINE_Y * this.size) / Math.max(0.2, eyeY - floor);
     this.root.scale.setScalar(s);
-    this.root.position.set(0, -floor * s, -((chest.z + pelvis.z) / 2) * s - 0.05);
+    this.root.position.set(0, -floor * s, -midZ * s - 0.05);
+    this.rootBase.copy(this.root.position);
     this.root.updateMatrixWorld(true);
   }
 
@@ -365,6 +402,11 @@ export class IndyGlbModel {
 
   apply(d: IndyDrive): void {
     if (!this.ready || !this.model) return;
+    // using the desk mouse: slide towards it and turn a little to face it
+    const mr = THREE.MathUtils.clamp(d.mouseReach, 0, 1);
+    this.root.position.copy(this.rootBase).add(this.v1.set(-MOUSE_SHIFT * mr, 0, MOUSE_SHIFT * 0.35 * mr));
+    this.root.rotation.y = -MOUSE_TURN * mr;
+    this.root.updateMatrixWorld(true);
     for (const [n, b] of this.bones) {
       b.quaternion.copy(this.baseLocal.get(n)!);
       b.position.copy(this.basePos.get(n)!);
@@ -420,10 +462,45 @@ export class IndyGlbModel {
     }
 
     this.model.updateMatrixWorld(true);
+    this.leanToReach(d.paws);
     SIDES.forEach((s, i) => {
       const t = d.paws[i];
       if (t) this.reach(s, i, t);
     });
+  }
+
+  /**
+   * When a paw target is beyond the leg (the desk mouse sits off to the side), swing the upper back towards it so
+   * the shoulder closes the gap, the way a dog leans over to reach. Only the worst overshoot counts.
+   */
+  private leanToReach(paws: IndyDrive['paws']): void {
+    const sp = this.bone('spine2');
+    if (!sp || !this.model) return;
+    let worst = 0;
+    let side = -1;
+    SIDES.forEach((s, i) => {
+      const t = paws[i];
+      const ua = this.bone(`upperarm${s}`);
+      if (!t || !ua) return;
+      const reachMax = this.legLen[i][0] + this.legLen[i][1];
+      const S = this.modelPos(ua, this.v1);
+      const T = this.model!.worldToLocal(this.v2.copy(t));
+      const over = S.distanceTo(T) - 0.95 * reachMax;
+      if (over > worst) {
+        worst = over;
+        side = i;
+      }
+    });
+    if (side < 0) return;
+    const s = SIDES[side];
+    const P = this.modelPos(sp, new THREE.Vector3());
+    const S = this.modelPos(this.bone(`upperarm${s}`)!, new THREE.Vector3());
+    const T = this.model.worldToLocal(new THREE.Vector3().copy(paws[side]!));
+    const reachMax = this.legLen[side][0] + this.legLen[side][1];
+    const full = this.q3.setFromUnitVectors(S.sub(P).normalize(), T.sub(P).normalize());
+    const f = THREE.MathUtils.clamp(worst / reachMax, 0, 0.26);
+    this.rotateModel(sp, new THREE.Quaternion().slerp(full, f));
+    this.model.updateMatrixWorld(true);
   }
 
   /** Two-bone IK: upper arm + forearm put the wrist above the target, the paw stays level. */
@@ -441,6 +518,9 @@ export class IndyGlbModel {
     // A dog's front leg can't reach the face the way the old body's arms could (privacy cover, holding a
     // treat): cap the height near the shoulder, keep raised paws in front of the chest, limit the side reach.
     const reachMax = L1 + L2;
+    // out of reach (the desk mouse): aim for the near edge of the target instead of its centre
+    const gap = S.distanceTo(T) - 0.97 * reachMax;
+    if (gap > 0) T.lerp(S, Math.min(0.12, gap) / Math.max(1e-4, S.distanceTo(T)));
     const maxY = S.y - 0.14 * reachMax;
     if (T.y > maxY) {
       const over = T.y - maxY;
@@ -451,8 +531,8 @@ export class IndyGlbModel {
     T.x =
       S.x +
       (s === 'L'
-        ? THREE.MathUtils.clamp(dx, -0.25 * reachMax, 0.6 * reachMax)
-        : THREE.MathUtils.clamp(dx, -0.6 * reachMax, 0.25 * reachMax));
+        ? THREE.MathUtils.clamp(dx, -0.25 * reachMax, 0.95 * reachMax)
+        : THREE.MathUtils.clamp(dx, -0.95 * reachMax, 0.25 * reachMax));
     const dir = this.v3.copy(T).sub(S);
     const dist = THREE.MathUtils.clamp(dir.length(), (L1 + L2) * 0.25, (L1 + L2) * 0.995);
     dir.normalize();

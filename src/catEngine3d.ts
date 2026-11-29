@@ -906,6 +906,7 @@ export class KuroCatEngine3D {
     paws: [null, null],
     jaw: 0,
     tongue: 0,
+    mouseReach: 0,
   };
   private readonly capGeoStart = createCapGeometry(0);
   private readonly capGeoEnd = createCapGeometry(1);
@@ -5284,6 +5285,7 @@ export class KuroCatEngine3D {
   }
 
   private computeTreatMouthWorld(): void {
+    if (this.useIndyGlb && this.indyGlb.mouthWorld(this.treatMouthWorld)) return;
     this.headMount.updateMatrixWorld(false);
     const mz = this.surfaceZ(0, -0.105) + 0.06;
     this.treatMouthWorld.set(0, -0.105, mz).applyMatrix4(this.headMount.matrixWorld);
@@ -7318,6 +7320,7 @@ export class KuroCatEngine3D {
     for (const arm of this.arms) d.paws[arm.s > 0 ? 0 : 1] = arm.hand;
     d.jaw = this.glbJaw;
     d.tongue = this.glbTongue;
+    d.mouseReach = this.mouseReachW;
     this.indyGlb.apply(d);
 
     // Collar around the model's neck
