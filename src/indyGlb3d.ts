@@ -95,20 +95,16 @@ for (const s of SIDES) {
 
 /** Eye-line height the model is scaled to, in the old body's local units (its eye line sits near 1.69). */
 const EYE_LINE_Y = 1.6;
-/** The eye openings face ~26 deg outward but the eyeballs were built looking ahead, which read as cross-eyed;
- * turning each eye out centres the iris in its opening. */
-const EYE_SPLAY = 14 * D;
 /** Jaw opening at jaw = 1, and the tongue's swing and slide at tongue = 1. */
 const JAW_OPEN = 24 * D;
-/** Lid swing at full close (deg): the upper lid comes down, the lower lid comes up, they meet mid-eye. */
-const LID_UP = 62;
-const LID_LO = 44;
-/** Upper lid at rest (deg): covers the top of the eye a little, so he looks relaxed, not startled. */
-const LID_REST = 10;
+/** An open lid is squashed flat against the eye's edge. */
+const LID_MIN = 0.001;
+/** Upper lid at rest: it covers the top of the eye a little, so he looks relaxed instead of startled. */
+const LID_REST = 0.46;
 /** The tongue slides forward over the lower lip, lifting a little to clear it; its tip (tongue2) then droops. */
-const TONGUE_SLIDE = 0.088;
-const TONGUE_LIFT = 0.011;
-const TONGUE_DROOP = 62 * D;
+const TONGUE_SLIDE = 0.075;
+const TONGUE_LIFT = 0.01;
+const TONGUE_DROOP = 55 * D;
 /** While using the desk mouse: sideways shuffle (body units) and turn (rad) towards it. */
 const MOUSE_SHIFT = 0.42;
 const MOUSE_TURN = 0.3;
@@ -349,6 +345,14 @@ export class IndyGlbModel {
    * Face landmarks for tap zones, in the seated head frame relative to the head joint (model metres): eye line,
    * jaw hinge, and the nose tip (the frontmost posed vertex above the jaw).
    */
+  private skinned(): THREE.SkinnedMesh[] {
+    const out: THREE.SkinnedMesh[] = [];
+    this.model?.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) out.push(o as THREE.SkinnedMesh);
+    });
+    return out;
+  }
+
   private measureFace(head: THREE.Bone): void {
     const hp = this.modelPos(head, new THREE.Vector3());
     const eL = this.bone('eyeL');
@@ -356,22 +360,17 @@ export class IndyGlbModel {
     const jaw = this.bone('jaw');
     if (eL && eR) this.eyeRel.copy(this.modelPos(eL, this.v1)).add(this.modelPos(eR, this.v2)).multiplyScalar(0.5).sub(hp);
     if (jaw) this.jawRel.copy(this.modelPos(jaw, this.v1)).sub(hp);
-    let body: THREE.SkinnedMesh | null = null;
-    this.model!.traverse((o) => {
-      const sm = o as THREE.SkinnedMesh;
-      if (sm.isSkinnedMesh && (!body || sm.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = sm;
-    });
-    if (!body) return;
-    const sm = body as THREE.SkinnedMesh;
-    sm.skeleton.update();
-    const n = sm.geometry.attributes.position.count;
     const minY = hp.y + this.jawRel.y;
     let bestZ = -Infinity;
-    for (let i = 0; i < n; i++) {
-      sm.getVertexPosition(i, this.v3); // skinned, in the mesh's space (the model's space here)
-      if (this.v3.y > minY && this.v3.z > bestZ) {
-        bestZ = this.v3.z;
-        this.noseRel.copy(this.v3);
+    for (const sm of this.skinned()) {
+      sm.skeleton.update();
+      const n = sm.geometry.attributes.position.count;
+      for (let i = 0; i < n; i++) {
+        sm.getVertexPosition(i, this.v3); // skinned, in the mesh's space (the model's space here)
+        if (this.v3.y > minY && this.v3.z > bestZ) {
+          bestZ = this.v3.z;
+          this.noseRel.copy(this.v3);
+        }
       }
     }
     this.noseRel.sub(hp);
@@ -385,7 +384,7 @@ export class IndyGlbModel {
     const cur = this.modelQ(head, this.q1);
     const delta = this.q2.copy(cur).multiply(this.q3.copy(this.headBaseQ).invert());
     // just under and behind the nose tip, at the lips
-    out.copy(this.noseRel).add(this.v3.set(0, -0.072, -0.04)).applyQuaternion(delta).add(hp);
+    out.copy(this.noseRel).add(this.v3.set(0, -0.05, -0.035)).applyQuaternion(delta).add(hp);
     this.model.localToWorld(out);
     return true;
   }
@@ -425,14 +424,8 @@ export class IndyGlbModel {
 
   /** Lowest point of the seated hindquarters (rump, hind legs and feet) in model space: that is what rests on the floor. */
   private hindFloorY(): number {
-    let body: THREE.SkinnedMesh | null = null;
-    this.model!.traverse((o) => {
-      const sm = o as THREE.SkinnedMesh;
-      if (sm.isSkinnedMesh && (!body || sm.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = sm;
-    });
     let floor = Infinity;
-    if (body) {
-      const sm = body as THREE.SkinnedMesh;
+    for (const sm of this.skinned()) {
       sm.skeleton.update();
       const hind = sm.skeleton.bones.map((b) => /^(pelvis|thigh|shin|hock|hindpaw)/.test(b.name));
       const si = sm.geometry.attributes.skinIndex;
@@ -507,6 +500,7 @@ export class IndyGlbModel {
     for (const [n, b] of this.bones) {
       b.quaternion.copy(this.baseLocal.get(n)!);
       b.position.copy(this.basePos.get(n)!);
+      b.scale.set(1, 1, 1);
     }
 
     // spine lean, spread over the back
@@ -528,17 +522,15 @@ export class IndyGlbModel {
     this.rotBase('ear2R', AZ, -d.earLift[1] * 0.45);
     this.rotBase('ear1L', AX, d.earTip[0]);
     this.rotBase('ear1R', AX, d.earTip[1]);
-    // eyes and lids
-    const yaw = THREE.MathUtils.clamp(d.gazeX, -1, 1) * 0.42;
-    const pitch = -THREE.MathUtils.clamp(d.gazeY, -1, 1) * 0.3;
+    // Lids: the eyes are painted on this head, and each lid is a shutter over it. The lid bone's length runs from
+    // the eye's edge to where the lids meet, so scaling the bone along its length opens (0) and closes (1) it.
+    // happy (chin scratch, treat, petting) shuts the eyes into the same smiling arcs as a blink
+    const lid = Math.max(THREE.MathUtils.clamp(d.lid, 0, 1), THREE.MathUtils.clamp(d.happyEyes, 0, 1));
     for (const s of SIDES) {
-      this.rotBase(`eye${s}`, AY, yaw + (s === 'L' ? EYE_SPLAY : -EYE_SPLAY));
-      this.rotBase(`eye${s}`, AX, pitch);
-      // upper and lower lids meet across the middle of the eye; happy shifts the closing to the lower lid
-      const lid = THREE.MathUtils.clamp(d.lid, 0, 1);
-      const hap = THREE.MathUtils.clamp(d.happyEyes, 0, 1);
-      this.rotBase(`lid${s}`, AX, (LID_REST + lid * (LID_UP - LID_REST - 12 * hap)) * D);
-      this.rotBase(`lidlo${s}`, AX, -lid * (LID_LO + 14 * hap) * D);
+      const up = this.bone(`lid${s}`);
+      const lo = this.bone(`lidlo${s}`);
+      if (up) up.scale.set(1, Math.max(LID_MIN, LID_REST + (1 - LID_REST) * lid), 1);
+      if (lo) lo.scale.set(1, Math.max(LID_MIN, lid * lid), 1);
     }
     // tail: it rests on the floor (see TAIL_DIRS); wagging sweeps it side to side from the root
     this.rotBase('tail1', AY, d.tailWag * 0.55);
@@ -698,15 +690,15 @@ export class IndyGlbModel {
     const delta = this.q3.copy(this.q2).multiply(this.q1.copy(this.headBaseQ).invert());
     this.model!.getWorldQuaternion(this.q1);
     const upW = this.v3.set(0, 1, 0).applyQuaternion(delta).applyQuaternion(this.q1);
-    outPos.addScaledVector(upW, -0.78 * width);
+    outPos.addScaledVector(upW, -0.36 * width);
     space.worldToLocal(outPos);
     // rotation: model delta expressed in `space`
     space.getWorldQuaternion(this.q2);
     outQ.copy(this.q2).invert().multiply(this.q1).multiply(delta).multiply(this.q1.invert()).multiply(this.q2);
     space.getWorldScale(this.v4);
     // the props were sized for the old head (about 1.3 wide); the cups must clear the dog's ear flaps, which hang
-    // out to ~2.9x the ear-root spacing
-    return ((width / this.v4.x) * 2.7) / 1.3;
+    // out to ~1.4x the spacing of the ear roots (the ear1 joints)
+    return ((width / this.v4.x) * 1.4) / 1.3;
   }
 
   /**
