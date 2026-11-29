@@ -2,25 +2,46 @@
 
 A desktop dog that sits on top of your windows and types along with your keyboard.
 
-KuroDog is a transparent, always-on-top desktop pet for Windows (and, from source, macOS and Linux). A small dog sits at its own keyboard in the corner of your screen and hits the same keys you press, follows your mouse, covers its eyes while you type a password, and naps when you stop. It renders in 3D, drawn procedurally in code: there are no sprite sheets for the dog.
+KuroDog is a transparent, always-on-top desktop pet. Indy, an Indian street dog, sits at his own little keyboard in the corner of your screen and hits the same keys you press. He follows your mouse, shuts his eyes while you type a password, pants when you type fast, and naps when you stop.
 
-![KuroDog screenshot](docs/screenshots/kurodog.png)
+![Indy at his keyboard](docs/screenshots/kurodog.png)
 
-_Screenshot placeholder: `docs/screenshots/kurodog.png` is not committed yet._
+## Meet Indy
 
-## The dog
+Indy is an Indie, the street dog you see all over India: golden-fawn coat, white chest and socks, ears that fold at the tips, a tail that curls.
 
-| Dog | Look |
-| --- | --- |
-| 🐶 **Indy** | An Indie, the Indian street dog: fawn short coat, white chest, white paws and tail tip, semi-erect ears with folded tips, darker muzzle, curled tail, tongue blep. |
+What he does:
 
-A fluffy Golden Retriever is parked for a later version. Custom pets show up in the right-click menu (Pet & Looks) and the tray icon (Pet Skin).
+- **Types with you.** Every key you press, his paw hits the same key on his keyboard.
+- **Uses the mouse.** When you move your mouse, he shuffles over and puts a paw on his.
+- **Looks away from passwords.** When you type into a password box, he shuts his eyes and the keyboard hides your keys.
+- **Has moods.** He pants when you type fast, tilts his head when you hit Enter, melts when you scratch his chin, wags, yawns, and falls asleep when you stop. Shake the window and he gets dizzy.
+- **Dresses up.** Collar colours and a gaming headset.
 
-You can also design your own pet through the built-in MCP server (`upsert_cat` / `patch_cat`). Set `"species": "dog"` to get the dog face (muzzle, dog nose and mouth, no whiskers, no purring); `muzzleColor`, `muzzleScale`, `tailCurl` and `earShape: "tipped"` are available for dogs. Leave `species` out and you get the original cat face.
+![Typing, and on a password](docs/screenshots/typing-and-password.png)
 
 ## Download
 
-Prebuilt installers will be published on [kaidhar/KuroDog releases](https://github.com/kaidhar/KuroDog/releases). **No release has been published yet**, so for now build it from source. The in-app update check only looks at that page and stays quiet until a release exists.
+**Windows 10 / 11 (x64):** get `KuroDog_5.2.0_x64-setup.exe` from [Releases](https://github.com/kaidhar/KuroDog/releases/latest) and run it.
+
+The installer isn't code-signed, so Windows SmartScreen shows "Windows protected your PC". Click **More info**, then **Run anyway**. The full source is in this repo.
+
+**macOS and Linux:** no prebuilt packages yet. KuroCat, which KuroDog is built on, runs on both, so you can build KuroDog from source (below), but these builds haven't been tested.
+
+Only download KuroDog from this repo's Releases page.
+
+## Privacy
+
+- To mirror your typing, the app reads your keyboard and mouse on your computer.
+- The password guard comes from KuroCat: it detects password fields on Windows and macOS and stops forwarding those keys to the dog's keyboard.
+- The only internet address in the app's code is this repo's GitHub releases, for the update check. The local MCP server (port 27440) and the OBS source (port 27441) are off until you switch them on.
+
+## How Indy was made
+
+- **Look:** concept art made with Krea 2 (Krea 2 Community License).
+- **3D model:** made from four views of that art with Pixal3D (MIT, Tencent), running locally. The head was generated separately at higher detail and joined to the body.
+- **Finishing:** rigged and finished in Blender: a skeleton with two-part ears, eyelids, jaw and a two-joint tongue.
+- **Behaviour:** KuroCat's behaviour engine drives the model's bones.
 
 ## Build from source
 
@@ -38,15 +59,24 @@ npm run tauri:build   # build an installer (Windows: src-tauri/target/release/bu
 Other useful scripts:
 
 - `npm run build` type-checks and builds the web front end.
-- `npm run dev`, then open `http://localhost:1420/preview.html?pet=indie&mode=3d` to see the dog in the browser without Tauri.
+- `npm run dev`, then open `http://localhost:1420/preview.html?pet=indie&mode=3d` to see Indy in the browser without Tauri.
 
-KuroDog keeps its settings in its own folder (`%APPDATA%\kuro-dog-pet` on Windows) and uses the app id `com.kurodog.pet`, so it can sit next to a KuroCat install. Its local MCP server defaults to port 27440 and the OBS source to port 27441.
+KuroDog keeps its settings in its own folder (`%APPDATA%\kuro-dog-pet` on Windows) and uses the app id `com.kurodog.pet`, so it can sit next to a KuroCat install.
+
+The release workflow in `.github/workflows/release.yml` builds Windows, macOS and Linux packages. It only runs when started by hand from the Actions tab.
 
 ## Credits
 
-KuroDog is a fork of KuroCat by qianyiai (https://github.com/qianyiai/KuroCat), MIT licensed.
+KuroDog is a fork of [KuroCat](https://github.com/qianyiai/KuroCat) by qianyiai, MIT licensed.
 
-The rendering engines, keyboard, OBS source, MCP server and almost everything else come from KuroCat. KuroDog adds the dog species (muzzle, dog face, ears and tails), Indy and the rebrand. The unused BigFish sprite frames in `src/assets/dafeiyu/` keep their original MIT credit in `src/assets/dafeiyu/LICENSE-MIT.txt`.
+KuroCat provides almost everything:
+- the rendering engine, keyboard and behaviours
+- the password guard
+- the OBS source and the MCP server
+
+KuroDog adds Indy (the 3D model and the code that drives it), the dog species and the rebrand.
+
+The unused BigFish sprite frames in `src/assets/dafeiyu/` keep their original MIT credit in `src/assets/dafeiyu/LICENSE-MIT.txt`.
 
 ## License
 

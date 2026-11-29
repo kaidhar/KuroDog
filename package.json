@@ -1,6 +1,6 @@
 {
   "name": "kuro-dog-pet",
-  "version": "5.1.5",
+  "version": "5.2.0",
   "private": true,
   "description": "KuroDog: Indy, a desktop Indian street dog who types along with your keyboard. Fork of KuroCat.",
   "type": "module",

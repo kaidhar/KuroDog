@@ -1,9 +1,8 @@
 name: Build Cross-Platform Release
 
 on:
-  push:
-    tags:
-      - 'v*'
+  # Manual runs only (Actions tab -> Run workflow). Tag pushes no longer build every platform, so a
+  # Windows-only release can go out without untested macOS/Linux packages being attached to it.
   workflow_dispatch:
     inputs:
       linux_only:
