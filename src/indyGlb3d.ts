@@ -36,6 +36,10 @@ export interface IndyDrive {
   tailLift: number;
   /** World-space paw targets [+X paw, -X paw]; null keeps the seated rest. */
   paws: [THREE.Vector3 | null, THREE.Vector3 | null];
+  /** 0 closed .. 1 wide open (yawn). */
+  jaw: number;
+  /** 0 in .. 1 hanging out over the lower lip (pant). */
+  tongue: number;
 }
 
 const D = Math.PI / 180;
@@ -85,6 +89,18 @@ for (const s of SIDES) {
 
 /** Eye-line height the model is scaled to, in the old body's local units (its eye line sits near 1.69). */
 const EYE_LINE_Y = 1.6;
+/** The eyeballs were built converging 3 deg; turn each out a little so the resting gaze reads straight. */
+const EYE_SPLAY = 5 * D;
+/** Jaw opening at jaw = 1, and the tongue's swing and slide at tongue = 1. */
+const JAW_OPEN = 24 * D;
+const TONGUE_SWING = 11 * D;
+const TONGUE_SLIDE = 0.03;
+/** Seated tail sweep towards +X (rad), so the curl is visible from the front camera. */
+const TAIL_OUT = 78 * D;
+/** Collar radius around the neck, in model metres (measured: the neck ring is ~0.12 m out from its axis). */
+const NECK_R = 0.118;
+/** Where along neck1 -> neck2 the collar sits. */
+const COLLAR_AT = 0.62;
 
 const AX = new THREE.Vector3(1, 0, 0);
 const AY = new THREE.Vector3(0, 1, 0);
@@ -99,7 +115,14 @@ export class IndyGlbModel {
   private model: THREE.Object3D | null = null;
   private readonly bones = new Map<string, THREE.Bone>();
   private readonly baseLocal = new Map<string, THREE.Quaternion>();
+  private readonly basePos = new Map<string, THREE.Vector3>();
   private readonly baseParentQ = new Map<string, THREE.Quaternion>();
+  private readonly headBaseQ = new THREE.Quaternion();
+  private readonly eyeRel = new THREE.Vector3(0, 0.06, 0.1);
+  private readonly jawRel = new THREE.Vector3(0, -0.013, 0.045);
+  private readonly noseRel = new THREE.Vector3(0, 0.033, 0.25);
+  private readonly tailPts = Array.from({ length: 7 }, () => new THREE.Vector3());
+  private readonly tailCurveW = new THREE.CatmullRomCurve3(this.tailPts, false, 'centripetal');
   private readonly pawBaseQ: THREE.Quaternion[] = [new THREE.Quaternion(), new THREE.Quaternion()];
   private readonly legLen: Array<[number, number]> = [
     [0, 0],
@@ -228,7 +251,13 @@ export class IndyGlbModel {
     m.updateMatrixWorld(true);
     for (const [n, b] of this.bones) {
       this.baseLocal.set(n, b.quaternion.clone());
+      this.basePos.set(n, b.position.clone());
       this.baseParentQ.set(n, this.modelQ(b.parent!, new THREE.Quaternion()));
+    }
+    const head = this.bone('head');
+    if (head) {
+      this.modelQ(head, this.headBaseQ);
+      this.measureFace(head);
     }
     SIDES.forEach((s, i) => {
       const ua = this.bone(`upperarm${s}`);
@@ -241,6 +270,57 @@ export class IndyGlbModel {
       this.legLen[i] = [S.distanceTo(E), E.distanceTo(W)];
       this.modelQ(pw, this.pawBaseQ[i]);
     });
+  }
+
+  /**
+   * Face landmarks for tap zones, in the seated head frame relative to the head joint (model metres): eye line,
+   * jaw hinge, and the nose tip (the frontmost posed vertex above the jaw).
+   */
+  private measureFace(head: THREE.Bone): void {
+    const hp = this.modelPos(head, new THREE.Vector3());
+    const eL = this.bone('eyeL');
+    const eR = this.bone('eyeR');
+    const jaw = this.bone('jaw');
+    if (eL && eR) this.eyeRel.copy(this.modelPos(eL, this.v1)).add(this.modelPos(eR, this.v2)).multiplyScalar(0.5).sub(hp);
+    if (jaw) this.jawRel.copy(this.modelPos(jaw, this.v1)).sub(hp);
+    let body: THREE.SkinnedMesh | null = null;
+    this.model!.traverse((o) => {
+      const sm = o as THREE.SkinnedMesh;
+      if (sm.isSkinnedMesh && (!body || sm.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = sm;
+    });
+    if (!body) return;
+    const sm = body as THREE.SkinnedMesh;
+    sm.skeleton.update();
+    const n = sm.geometry.attributes.position.count;
+    const minY = hp.y + this.jawRel.y;
+    let bestZ = -Infinity;
+    for (let i = 0; i < n; i++) {
+      sm.getVertexPosition(i, this.v3); // skinned, in the mesh's space (the model's space here)
+      if (this.v3.y > minY && this.v3.z > bestZ) {
+        bestZ = this.v3.z;
+        this.noseRel.copy(this.v3);
+      }
+    }
+    this.noseRel.sub(hp);
+  }
+
+  /**
+   * Tap zone for a world-space point on the model, using the face landmarks in the head's own frame so the
+   * zones turn with the head.
+   */
+  classify(pointWorld: THREE.Vector3): 'nose' | 'chin' | 'head' | 'body' {
+    const head = this.bone('head');
+    if (!head || !this.model) return 'body';
+    const p = this.model.worldToLocal(this.v1.copy(pointWorld));
+    const hp = this.modelPos(head, this.v2);
+    const cur = this.modelQ(head, this.q1);
+    const delta = this.q2.copy(cur).multiply(this.q3.copy(this.headBaseQ).invert());
+    const rel = p.sub(hp).applyQuaternion(delta.invert());
+    if (rel.distanceTo(this.noseRel) < 0.07) return 'nose';
+    // chin: under the jaw down to the upper throat, in front of the hinge
+    if (rel.y < this.jawRel.y + 0.005 && rel.y > this.jawRel.y - 0.11 && rel.z > this.jawRel.z - 0.05) return 'chin';
+    if (rel.y > this.eyeRel.y - 0.05 || rel.length() < 0.12) return 'head';
+    return 'body';
   }
 
   /** Scale and place the seated model where the old body sat (eye line at EYE_LINE_Y, rump on the floor). */
@@ -285,7 +365,10 @@ export class IndyGlbModel {
 
   apply(d: IndyDrive): void {
     if (!this.ready || !this.model) return;
-    for (const [n, b] of this.bones) b.quaternion.copy(this.baseLocal.get(n)!);
+    for (const [n, b] of this.bones) {
+      b.quaternion.copy(this.baseLocal.get(n)!);
+      b.position.copy(this.basePos.get(n)!);
+    }
 
     // spine lean, spread over the back
     for (const [n, w] of [['spine1', 0.3], ['spine2', 0.35], ['chest', 0.35]] as const) {
@@ -310,15 +393,31 @@ export class IndyGlbModel {
     const yaw = THREE.MathUtils.clamp(d.gazeX, -1, 1) * 0.42;
     const pitch = -THREE.MathUtils.clamp(d.gazeY, -1, 1) * 0.3;
     for (const s of SIDES) {
-      this.rotBase(`eye${s}`, AY, yaw);
+      this.rotBase(`eye${s}`, AY, yaw + (s === 'L' ? EYE_SPLAY : -EYE_SPLAY));
       this.rotBase(`eye${s}`, AX, pitch);
       this.rotBase(`lid${s}`, AX, THREE.MathUtils.clamp(d.lid, 0, 1) * 100 * D);
     }
-    // tail: wag swings from the root, lift raises the curl
+    // tail: sweeps out to his left (+X, screen right) so it shows beside the hip like the old tail, then wags.
+    // The seated tail stands straight up behind the back, so it is rolled about the forward axis; rolling the
+    // later joints too twists the tip flat, so only the first two roll.
+    this.rotBase('tail1', AZ, -TAIL_OUT);
+    this.rotBase('tail2', AZ, -TAIL_OUT * 0.25);
     this.rotBase('tail1', AY, d.tailWag * 0.55);
     this.rotBase('tail2', AY, d.tailWag * 0.3);
     this.rotBase('tail3', AY, d.tailWag * 0.2);
     this.rotBase('tail1', AX, -d.tailLift);
+    // mouth: the lower jaw drops; the tongue swings down and slides out along the jaw
+    const jaw = THREE.MathUtils.clamp(d.jaw, 0, 1);
+    const tongue = THREE.MathUtils.clamp(d.tongue, 0, 1);
+    this.rotBase('jaw', AX, jaw * JAW_OPEN);
+    this.rotBase('tongue', AX, tongue * TONGUE_SWING);
+    const tb = this.bone('tongue');
+    const tp = this.baseParentQ.get('tongue');
+    if (tb && tp && tongue > 0) {
+      // forward (+Z) in the jaw's seated frame
+      this.v1.set(0, 0, TONGUE_SLIDE * tongue).applyQuaternion(this.q1.copy(tp).invert());
+      tb.position.add(this.v1);
+    }
 
     this.model.updateMatrixWorld(true);
     SIDES.forEach((s, i) => {
@@ -342,7 +441,7 @@ export class IndyGlbModel {
     // A dog's front leg can't reach the face the way the old body's arms could (privacy cover, holding a
     // treat): cap the height near the shoulder, keep raised paws in front of the chest, limit the side reach.
     const reachMax = L1 + L2;
-    const maxY = S.y + 0.06 * reachMax;
+    const maxY = S.y - 0.14 * reachMax;
     if (T.y > maxY) {
       const over = T.y - maxY;
       T.y = maxY;
@@ -384,5 +483,93 @@ export class IndyGlbModel {
 
   setVisible(v: boolean): void {
     this.root.visible = v && this.ready;
+  }
+
+  /**
+   * Collar placement in `space`'s local frame: centre between the two neck joints, +Y along the neck.
+   * Returns the neck radius in that frame's units, or 0 if the model isn't ready.
+   */
+  neckFrame(space: THREE.Object3D, outPos: THREE.Vector3, outQ: THREE.Quaternion): number {
+    const n1 = this.bone('neck1');
+    const n2 = this.bone('neck2');
+    if (!this.ready || !n1 || !n2) return 0;
+    const a = n1.getWorldPosition(this.v1);
+    const b = n2.getWorldPosition(this.v2);
+    outPos.copy(a).lerp(b, COLLAR_AT);
+    space.worldToLocal(outPos);
+    space.getWorldQuaternion(this.q1).invert();
+    const dir = this.v3.copy(b).sub(a).normalize().applyQuaternion(this.q1);
+    outQ.setFromUnitVectors(AY, dir);
+    return NECK_R * this.root.scale.x;
+  }
+
+  /**
+   * Head anchor in `space`'s local frame for head-worn props: skull centre, and the head's rotation away from
+   * its seated orientation. Returns the scale that fits a prop sized for the old (wider) head, or 0.
+   */
+  headFrame(space: THREE.Object3D, outPos: THREE.Vector3, outQ: THREE.Quaternion): number {
+    const head = this.bone('head');
+    const eL = this.bone('ear1L');
+    const eR = this.bone('ear1R');
+    if (!this.ready || !head || !eL || !eR) return 0;
+    const a = eL.getWorldPosition(this.v1);
+    const b = eR.getWorldPosition(this.v2);
+    const width = a.distanceTo(b);
+    outPos.copy(a).lerp(b, 0.5);
+    // drop from the ear roots to the skull centre, along the head's own up axis
+    this.modelQ(head, this.q2);
+    const delta = this.q3.copy(this.q2).multiply(this.q1.copy(this.headBaseQ).invert());
+    this.model!.getWorldQuaternion(this.q1);
+    const upW = this.v3.set(0, 1, 0).applyQuaternion(delta).applyQuaternion(this.q1);
+    outPos.addScaledVector(upW, -0.5 * width);
+    space.worldToLocal(outPos);
+    // rotation: model delta expressed in `space`
+    space.getWorldQuaternion(this.q2);
+    outQ.copy(this.q2).invert().multiply(this.q1).multiply(delta).multiply(this.q1.invert()).multiply(this.q2);
+    space.getWorldScale(this.v4);
+    // the props were sized for the old head (about 1.3 wide); the cups must clear the dog's ear flaps, which hang
+    // out to ~2.9x the ear-root spacing
+    return ((width / this.v4.x) * 2.9) / 1.3;
+  }
+
+  /**
+   * Taps against what is actually drawn: raycast the posed model and report the first surface point and whether
+   * it lies on the tail. Costs one skinned raycast, so call it on taps, not every frame.
+   */
+  raycastBody(raycaster: THREE.Raycaster): { point: THREE.Vector3; onTail: boolean } | null {
+    if (!this.ready || !this.model) return null;
+    let best: THREE.Intersection | null = null;
+    this.model.traverse((o) => {
+      const sm = o as THREE.SkinnedMesh;
+      if (!sm.isSkinnedMesh || !o.visible) return;
+      sm.computeBoundingSphere();
+      const hits = raycaster.intersectObject(sm, false);
+      if (hits.length && (!best || hits[0].distance < best.distance)) best = hits[0];
+    });
+    if (!best) return null;
+    const point = (best as THREE.Intersection).point.clone();
+    const curve = this.tailCurve();
+    let onTail = false;
+    if (curve) {
+      // within ~1.8 tail radii of the tail's centre line, past the rump
+      const tailR = 0.05 * this.root.getWorldScale(this.v4).x;
+      let dmin = Infinity;
+      for (let i = 3; i <= 24; i++) dmin = Math.min(dmin, curve.getPoint(i / 24, this.v5).distanceTo(point));
+      onTail = dmin < tailR * 1.8;
+    }
+    return { point, onTail };
+  }
+
+  /** World-space curve through the tail joints (for tail pokes), or null. */
+  tailCurve(): THREE.CatmullRomCurve3 | null {
+    if (!this.ready) return null;
+    for (let i = 0; i < 6; i++) {
+      const b = this.bone(`tail${i + 1}`);
+      if (!b) return null;
+      b.getWorldPosition(this.tailPts[i]);
+    }
+    // the tip: extend past the last joint by the last segment
+    this.tailPts[6].copy(this.tailPts[5]).multiplyScalar(2).sub(this.tailPts[4]);
+    return this.tailCurveW;
   }
 }

@@ -130,6 +130,17 @@ const api = {
     (fn as () => void).call(engine3d);
     return true;
   },
+  /** Accessories: collar colour ('none' | 'red' | 'blue' | 'pink' | 'green') and the gaming headset. */
+  collar(id: Parameters<Engine3D['setCollar']>[0]): void {
+    engine3d?.setCollar(id);
+  },
+  headset(on: boolean): void {
+    engine3d?.setHeadphones(on);
+  },
+  /** Debug access for scripted checks (preview page only). */
+  engine(): Engine3D | null {
+    return engine3d;
+  },
   async privacyType(count = 8, gapMs = 90): Promise<void> {
     for (let i = 0; i < count; i++) {
       engine2d.onPrivacyTyping();

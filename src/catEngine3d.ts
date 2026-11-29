@@ -882,6 +882,12 @@ export class KuroCatEngine3D {
   private glbGazeX = 0;
   private glbGazeY = 0;
   private glbTailWag = 0;
+  private glbJaw = 0;
+  private glbTongue = 0;
+  /** Follows the model's head; the gaming headset moves here while the model is active. */
+  private readonly glbHeadAnchor = new THREE.Group();
+  private readonly glbTmpPos = new THREE.Vector3();
+  private readonly glbTmpQ = new THREE.Quaternion();
   private readonly glbHideScratch: THREE.Object3D[] = [];
   private readonly glbVisScratch: boolean[] = [];
   private readonly glbDrive: IndyDrive = {
@@ -898,6 +904,8 @@ export class KuroCatEngine3D {
     tailWag: 0,
     tailLift: 0,
     paws: [null, null],
+    jaw: 0,
+    tongue: 0,
   };
   private readonly capGeoStart = createCapGeometry(0);
   private readonly capGeoEnd = createCapGeometry(1);
@@ -1484,7 +1492,7 @@ export class KuroCatEngine3D {
     this.catRoot.scale.setScalar(0.90);
     this.scene.add(this.catRoot);
     this.indyGlb = new IndyGlbModel(this.renderer);
-    this.catRoot.add(this.indyGlb.root);
+    this.catRoot.add(this.indyGlb.root, this.glbHeadAnchor);
 
     // Soft studio contact shadow underneath the plush sitting body
     this.catShadow = new THREE.Mesh(
@@ -3553,6 +3561,7 @@ export class KuroCatEngine3D {
     if (this.useIndyGlb && !this.indyGlb.ready && !this.indyGlb.failed) {
       void this.indyGlb.load().then(() => this.wakeRendering());
     }
+    if (!this.useIndyGlb && this.headsetGroup.parent !== this.headMount) this.headMount.add(this.headsetGroup);
     if (skin.id === 'dafeiyu') {
       if (this.treatActive) this.stopTreatMode();
       return;
@@ -4575,18 +4584,30 @@ export class KuroCatEngine3D {
     const ny = -(((clientY - rect.top) / rect.height) * 2 - 1);
     this.raycaster.setFromCamera(new THREE.Vector2(nx, ny), this.camera);
 
+    const glb = this.useIndyGlb && this.indyGlb.ready;
     if (
-      this.hitTestTailCurveInClientSpace(this.tailCurve, clientX, clientY, rect, 36, 42) ||
-      (this.peekAmt < 0.50 && this.raycaster.intersectObjects(this.tailHitMeshes, false).length > 0)
+      !glb &&
+      (this.hitTestTailCurveInClientSpace(this.tailHitCurve(), clientX, clientY, rect, 36, 42) ||
+        (this.peekAmt < 0.50 && this.raycaster.intersectObjects(this.tailHitMeshes, false).length > 0))
     ) {
       return 'tail';
     }
 
-    const bodyHits = this.raycaster.intersectObjects(this.petMeshes, false);
-    if (bodyHits.length === 0) return null;
+    // With the model active, a tap counts only where it lands on the model; the surface hit decides the zone
+    let hitPoint: THREE.Vector3;
+    if (glb) {
+      const g = this.indyGlb.raycastBody(this.raycaster);
+      if (!g) return null;
+      if (g.onTail && this.peekAmt < 0.5) return 'tail';
+      return this.indyGlb.classify(g.point);
+    } else {
+      const bodyHits = this.raycaster.intersectObjects(this.petMeshes, false);
+      if (bodyHits.length === 0) return null;
+      hitPoint = bodyHits[0].point.clone();
+    }
 
     this.headMount.updateMatrixWorld(true);
-    const localPt = bodyHits[0].point.clone();
+    const localPt = hitPoint;
     this.headMount.worldToLocal(localPt);
     if (Math.abs(localPt.x) < 0.36 && localPt.y > -0.26 && localPt.y < 0.26 && localPt.z > 0.02) {
       return 'nose';
@@ -4953,7 +4974,7 @@ export class KuroCatEngine3D {
       !this.rightMouseDown &&
       !this.isDragging
     ) {
-      if (this.hitTestTailCurveInClientSpace(this.tailCurve, clientX, clientY, rect, 28, 32)) {
+      if (this.hitTestTailCurveInClientSpace(this.tailHitCurve(), clientX, clientY, rect, 28, 32)) {
         overInteractive = true;
       }
 
@@ -6497,6 +6518,17 @@ export class KuroCatEngine3D {
     const treatAfterglowLip =
       this.treatPhase === 'afterglow' ? Math.max(0, Math.sin(this.treatLickPhase)) * 0.72 : 0;
     const treatTongueEff = Math.max(treatTongueLick * this.treatLickAmt, treatAfterglowLip);
+    // Model mouth: yawn/yowl open wide; panting opens with each breath and hangs the tongue out; licks show it
+    const pantBreath = 0.5 + 0.5 * Math.sin(this.pantPhase);
+    this.glbJaw = Math.max(
+      Math.min(1, mouthOpen),
+      this.pantAmt * (0.4 + 0.18 * pantBreath),
+      treatTongueEff * 0.32,
+      this.groomLickAmt * 0.22,
+    );
+    this.glbTongue =
+      Math.max(this.pantAmt * (0.82 + 0.18 * pantBreath), treatTongueEff, this.groomLickAmt, this.tongueOut ? 0.25 : 0) *
+      (1 - Math.min(1, mouthOpen * 1.5));
     if (this.groomLickAmt > 0.08 || treatTongueEff > 0.08) {
       this.lickTongueMesh.visible = true;
       const baseZ = this.surfaceZ(0, -0.112) + 0.032;
@@ -7284,7 +7316,33 @@ export class KuroCatEngine3D {
     d.tailLift = 0;
     d.paws[0] = d.paws[1] = null;
     for (const arm of this.arms) d.paws[arm.s > 0 ? 0 : 1] = arm.hand;
+    d.jaw = this.glbJaw;
+    d.tongue = this.glbTongue;
     this.indyGlb.apply(d);
+
+    // Collar around the model's neck
+    if (this.collarGroup.visible) {
+      const r = this.indyGlb.neckFrame(this.catRoot, this.glbTmpPos, this.glbTmpQ);
+      if (r > 0) {
+        this.collarGroup.position.copy(this.glbTmpPos);
+        this.collarGroup.quaternion.copy(this.glbTmpQ);
+        this.collarGroup.scale.setScalar(r / Math.max(0.05, this.collarR));
+        this.bellGroup.rotation.set(0, 0, 0);
+      }
+    }
+    // Headset rides on the model's head
+    if (this.headsetGroup.parent !== this.glbHeadAnchor) this.glbHeadAnchor.add(this.headsetGroup);
+    const hs = this.indyGlb.headFrame(this.catRoot, this.glbTmpPos, this.glbTmpQ);
+    if (hs > 0) {
+      this.glbHeadAnchor.position.copy(this.glbTmpPos);
+      this.glbHeadAnchor.quaternion.copy(this.glbTmpQ);
+      this.glbHeadAnchor.scale.setScalar(hs);
+    }
+  }
+
+  /** The tail pokes test against: the model's tail joints when it is active, else the procedural curve. */
+  private tailHitCurve(): THREE.CatmullRomCurve3 {
+    return (this.useIndyGlb && this.indyGlb.tailCurve()) || this.tailCurve;
   }
 
   /** Render; with the Indy model active the procedural body is hidden for this draw only. */
@@ -7296,7 +7354,7 @@ export class KuroCatEngine3D {
     hide.length = 0;
     vis.length = 0;
     if (glb) {
-      hide.push(this.bodyMesh, this.headMount, this.collarGroup, this.ruffGroup, this.tailLimb.fill.mesh, ...this.tailLimb.caps);
+      hide.push(this.bodyMesh, this.headMount, this.ruffGroup, this.tailLimb.fill.mesh, ...this.tailLimb.caps);
       for (const hp of this.hindPaws) hide.push(hp.mesh);
       for (const arm of this.arms) hide.push(arm.limb.fill.mesh, ...arm.limb.caps, arm.paw);
       if (this.tailLockMesh) hide.push(this.tailLockMesh);
