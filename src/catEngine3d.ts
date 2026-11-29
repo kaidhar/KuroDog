@@ -886,6 +886,7 @@ export class KuroCatEngine3D {
   private glbTongue = 0;
   private glbHappy = 0;
   private glbHappySm = 0;
+  private glbDizzy = 0;
   /** Follows the model's head; the gaming headset moves here while the model is active. */
   private readonly glbHeadAnchor = new THREE.Group();
   private readonly glbTmpPos = new THREE.Vector3();
@@ -910,6 +911,7 @@ export class KuroCatEngine3D {
     tongue: 0,
     mouseReach: 0,
     happyEyes: 0,
+    dizzy: 0,
   };
   private readonly capGeoStart = createCapGeometry(0);
   private readonly capGeoEnd = createCapGeometry(1);
@@ -7299,6 +7301,7 @@ export class KuroCatEngine3D {
     }
 
     this.syncTreatPropTransform();
+    this.glbDizzy = dizzy;
     this.updateScreenEffects(dt, t, cross, dizzy);
     if (this.useIndyGlb && this.indyGlb.ready) this.driveIndyGlb();
   }
@@ -7330,6 +7333,7 @@ export class KuroCatEngine3D {
     d.jaw = this.glbJaw;
     d.tongue = this.glbTongue;
     d.mouseReach = this.mouseReachW;
+    d.dizzy = this.glbDizzy;
     this.indyGlb.apply(d);
 
     // Collar around the model's neck
@@ -7357,6 +7361,16 @@ export class KuroCatEngine3D {
     return (this.useIndyGlb && this.indyGlb.tailCurve()) || this.tailCurve;
   }
 
+  /** True while this pet's 3D model is still loading (nothing of the pet should be shown yet). */
+  public isPetModelPending(): boolean {
+    return this.useIndyGlb && !this.indyGlb.ready && !this.indyGlb.failed;
+  }
+
+  /** Resolves when the pet's 3D model has loaded, or failed to (the procedural body then takes over). */
+  public whenPetModelSettled(): Promise<void> {
+    return this.useIndyGlb ? this.indyGlb.load() : Promise.resolve();
+  }
+
   /** Render; with the Indy model active the procedural body is hidden for this draw only. */
   private renderScene(): void {
     const glb = this.useIndyGlb && this.indyGlb.ready;
@@ -7365,7 +7379,8 @@ export class KuroCatEngine3D {
     const vis = this.glbVisScratch;
     hide.length = 0;
     vis.length = 0;
-    if (glb) {
+    // While the model is still loading the old body stays hidden too: showing it first read as "the old dog".
+    if (this.useIndyGlb && !this.indyGlb.failed) {
       hide.push(this.bodyMesh, this.headMount, this.ruffGroup, this.tailLimb.fill.mesh, ...this.tailLimb.caps);
       for (const hp of this.hindPaws) hide.push(hp.mesh);
       for (const arm of this.arms) hide.push(arm.limb.fill.mesh, ...arm.limb.caps, arm.paw);

@@ -44,6 +44,8 @@ export interface IndyDrive {
   mouseReach: number;
   /** 0..1: closed eyes curve up into a happy "^^" (more of the closing comes from the lower lid). */
   happyEyes: number;
+  /** 0..1 while dizzy: the eyelids droop and wobble out of step. */
+  dizzy: number;
 }
 
 const D = Math.PI / 180;
@@ -97,6 +99,19 @@ for (const s of SIDES) {
 const EYE_LINE_Y = 1.6;
 /** Jaw opening at jaw = 1, and the tongue's swing and slide at tongue = 1. */
 const JAW_OPEN = 24 * D;
+/**
+ * Ears: the engine's ear spring was made for small cartoon ears and gets hard kicks (dizzy, shake-off). Real ear
+ * flaps tear and flicker if they follow those, so the angles are soft-limited and follow with a short lag.
+ */
+const EAR_LIFT_MAX = 0.5;
+const EAR_TIP_MAX = 0.3;
+const EAR_LAG_S = 0.09;
+/**
+ * Head: the engine's head springs take hard kicks too (the dizzy roll, the shake-off). The model's head follows
+ * them through a soft limit [pitch, yaw, roll] and a short lag, so it sways instead of snapping.
+ */
+const HEAD_MAX = [0.75, 1.0, 0.42];
+const HEAD_LAG_S = 0.07;
 /** An open lid is squashed flat against the eye's edge. */
 const LID_MIN = 0.001;
 /** Upper lid at rest: it covers the top of the eye a little, so he looks relaxed instead of startled. */
@@ -166,6 +181,10 @@ export class IndyGlbModel {
   private readonly headBaseQ = new THREE.Quaternion();
   /** Chosen with the user on 2026-11-29 from a 1.0/1.2/1.35/1.5 comparison: 1.35 sits right next to the keyboard. */
   private size = 1.35;
+  private lastApplyMs = 0;
+  private readonly earLiftS = [0, 0];
+  private readonly earTipS = [0, 0];
+  private readonly headS = [0, 0, 0];
   private readonly rootBase = new THREE.Vector3();
   private readonly seat = { eyeY: 1, floor: 0, midZ: 0 };
   private readonly eyeRel = new THREE.Vector3(0, 0.06, 0.1);
@@ -508,28 +527,47 @@ export class IndyGlbModel {
       this.rotBase(n, AX, d.leanX * w);
       this.rotBase(n, AZ, d.leanZ * w);
     }
-    // head turn, shared between the upper neck and the head
-    this.e1.set(d.headPitch, d.headYaw, d.headRoll, 'YXZ');
+    const now = performance.now();
+    const dt = Math.min(0.1, Math.max(0.001, (now - this.lastApplyMs) / 1000));
+    this.lastApplyMs = now;
+    // head turn, shared between the upper neck and the head; soft-limited and slightly lagged (see HEAD_LAG_S)
+    const hf = 1 - Math.exp(-dt / HEAD_LAG_S);
+    const want = [d.headPitch, d.headYaw, d.headRoll];
+    for (let i = 0; i < 3; i++) {
+      const lim = HEAD_MAX[i];
+      this.headS[i] += (lim * Math.tanh(want[i] / lim) - this.headS[i]) * hf;
+    }
+    this.e1.set(this.headS[0], this.headS[1], this.headS[2], 'YXZ');
     this.q3.setFromEuler(this.e1);
     const qNeck = new THREE.Quaternion().slerp(this.q3, 0.35);
     const qHead = new THREE.Quaternion().slerp(this.q3, 0.65);
     this.rotBaseQ('neck2', qNeck);
     this.rotBaseQ('head', qHead);
     // ears: lift about the forward axis (mirrored), tip about the side axis
-    this.rotBase('ear1L', AZ, d.earLift[0] * 1.25);
-    this.rotBase('ear1R', AZ, -d.earLift[1] * 1.25);
-    this.rotBase('ear2L', AZ, d.earLift[0] * 0.45);
-    this.rotBase('ear2R', AZ, -d.earLift[1] * 0.45);
-    this.rotBase('ear1L', AX, d.earTip[0]);
-    this.rotBase('ear1R', AX, d.earTip[1]);
+    const follow = 1 - Math.exp(-dt / EAR_LAG_S);
+    for (let i = 0; i < 2; i++) {
+      const lift = EAR_LIFT_MAX * Math.tanh((d.earLift[i] * 1.25) / EAR_LIFT_MAX);
+      const tip = EAR_TIP_MAX * Math.tanh(d.earTip[i] / EAR_TIP_MAX);
+      this.earLiftS[i] += (lift - this.earLiftS[i]) * follow;
+      this.earTipS[i] += (tip - this.earTipS[i]) * follow;
+    }
+    this.rotBase('ear1L', AZ, this.earLiftS[0]);
+    this.rotBase('ear1R', AZ, -this.earLiftS[1]);
+    this.rotBase('ear2L', AZ, this.earLiftS[0] * 0.36);
+    this.rotBase('ear2R', AZ, -this.earLiftS[1] * 0.36);
+    this.rotBase('ear1L', AX, this.earTipS[0]);
+    this.rotBase('ear1R', AX, this.earTipS[1]);
     // Lids: the eyes are painted on this head, and each lid is a shutter over it. The lid bone's length runs from
     // the eye's edge to where the lids meet, so scaling the bone along its length opens (0) and closes (1) it.
     // happy (chin scratch, treat, petting) shuts the eyes into the same smiling arcs as a blink
     const lid = Math.max(THREE.MathUtils.clamp(d.lid, 0, 1), THREE.MathUtils.clamp(d.happyEyes, 0, 1));
+    const dz = THREE.MathUtils.clamp(d.dizzy, 0, 1);
     for (const s of SIDES) {
       const up = this.bone(`lid${s}`);
       const lo = this.bone(`lidlo${s}`);
-      if (up) up.scale.set(1, Math.max(LID_MIN, LID_REST + (1 - LID_REST) * lid), 1);
+      // dizzy: the upper lids sag and wobble, one after the other
+      const woozy = dz > 0 ? dz * (0.2 + 0.14 * Math.sin(now * 0.0075 + (s === 'L' ? 0 : 2.2))) : 0;
+      if (up) up.scale.set(1, Math.max(LID_MIN, Math.min(1, LID_REST + (1 - LID_REST) * lid + woozy)), 1);
       if (lo) lo.scale.set(1, Math.max(LID_MIN, lid * lid), 1);
     }
     // tail: it rests on the floor (see TAIL_DIRS); wagging sweeps it side to side from the root

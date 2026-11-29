@@ -421,6 +421,18 @@ engine.onTreatUpdate = (st) => handleTreatEngineUpdate('2d', st);
 // Lazy-loaded Three.js 3D engine (NEVER imported when user stays in 2D mode -> +0 MB overhead!)
 let engine3d: KuroCatEngine3D | null = null;
 let loading3dPromise: Promise<void> | null = null;
+/** Waiting for the 3D pet model before the 3D view is shown. */
+let waitingPetModel = false;
+/**
+ * At start the flat 2D pet used to flash up, then the old 3D body, before the real 3D pet was ready. The 2D canvas
+ * now stays invisible until the 3D view takes over, or until it turns out 2D is what will be shown.
+ */
+let bootHold2d = true;
+function releaseBootHold2d(): void {
+  if (!bootHold2d) return;
+  bootHold2d = false;
+  canvas.style.visibility = '';
+}
 let dispose3dTimer: number | null = null;
 const IDLE_3D_DISPOSE_MS = 8000;
 let webgl3dUnavailable = false;
@@ -629,6 +641,7 @@ function syncEngine3DState(): void {
 function activateRenderEngine(): void {
   const want3d = wants3DNow();
   if (!want3d) {
+    releaseBootHold2d();
     if (active3d) {
       if (treatModeActive) {
         suppressTreatEndSync = true;
@@ -660,6 +673,17 @@ function activateRenderEngine(): void {
 
   if (engine3d) {
     syncEngine3DState();
+    if (!active3d && engine3d.isPetModelPending()) {
+      // keep the current view until the pet's model is in, then switch in one step
+      if (!waitingPetModel) {
+        waitingPetModel = true;
+        void engine3d.whenPetModelSettled().then(() => {
+          waitingPetModel = false;
+          activateRenderEngine();
+        });
+      }
+      return;
+    }
     if (!active3d) {
       if (treatModeActive) {
         suppressTreatEndSync = true;
@@ -671,6 +695,7 @@ function activateRenderEngine(): void {
       canvas.width = 1;
       canvas.height = 1;
       canvas.classList.add('hidden');
+      releaseBootHold2d();
       canvas3d.classList.remove('hidden');
       engine3d.resize();
       engine3d.start();
@@ -713,6 +738,7 @@ function activateRenderEngine(): void {
         console.warn('3D WebGL unavailable, keeping 2D mode:', err);
         webgl3dUnavailable = true;
         active3d = false;
+        releaseBootHold2d();
         replaceCanvas3d();
         canvas3d.classList.add('hidden');
         canvas.classList.remove('hidden');
@@ -1531,6 +1557,9 @@ async function triggerManualUpdateCheck(): Promise<void> {
 }
 
 async function bootstrap(): Promise<void> {
+  canvas.style.visibility = 'hidden';
+  // never leave the window empty: if the 3D pet has not taken over after a few seconds, show the 2D one
+  window.setTimeout(releaseBootHold2d, 6000);
   engine.start();
 
   // Hide Windows-only desktop shortcut button on macOS
