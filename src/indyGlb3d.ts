@@ -42,6 +42,8 @@ export interface IndyDrive {
   tongue: number;
   /** 0..1 while a paw works the desk mouse (beside the keyboard, -X): he shuffles over and turns to it. */
   mouseReach: number;
+  /** 0..1: closed eyes curve up into a happy "^^" (more of the closing comes from the lower lid). */
+  happyEyes: number;
 }
 
 const D = Math.PI / 180;
@@ -91,14 +93,18 @@ for (const s of SIDES) {
 
 /** Eye-line height the model is scaled to, in the old body's local units (its eye line sits near 1.69). */
 const EYE_LINE_Y = 1.6;
-/** The eyeballs were built converging 3 deg; turn each out a little so the resting gaze reads straight. */
-const EYE_SPLAY = 5 * D;
+/** The eye openings face ~26 deg outward but the eyeballs were built looking ahead, which read as cross-eyed;
+ * turning each eye out centres the iris in its opening. */
+const EYE_SPLAY = 14 * D;
 /** Jaw opening at jaw = 1, and the tongue's swing and slide at tongue = 1. */
 const JAW_OPEN = 24 * D;
+/** Lid swing at full close (deg): the upper lid comes down, the lower lid comes up, they meet mid-eye. */
+const LID_UP = 62;
+const LID_LO = 44;
 const TONGUE_SWING = 11 * D;
 const TONGUE_SLIDE = 0.03;
 /** While using the desk mouse: sideways shuffle (body units) and turn (rad) towards it. */
-const MOUSE_SHIFT = 0.34;
+const MOUSE_SHIFT = 0.42;
 const MOUSE_TURN = 0.3;
 /** Seated tail sweep towards +X (rad), so the curl is visible from the front camera. */
 const TAIL_OUT = 78 * D;
@@ -321,7 +327,7 @@ export class IndyGlbModel {
     const cur = this.modelQ(head, this.q1);
     const delta = this.q2.copy(cur).multiply(this.q3.copy(this.headBaseQ).invert());
     // just under and behind the nose tip, at the lips
-    out.copy(this.noseRel).add(this.v3.set(0, -0.045, -0.025)).applyQuaternion(delta).add(hp);
+    out.copy(this.noseRel).add(this.v3.set(0, -0.072, -0.04)).applyQuaternion(delta).add(hp);
     this.model.localToWorld(out);
     return true;
   }
@@ -437,7 +443,11 @@ export class IndyGlbModel {
     for (const s of SIDES) {
       this.rotBase(`eye${s}`, AY, yaw + (s === 'L' ? EYE_SPLAY : -EYE_SPLAY));
       this.rotBase(`eye${s}`, AX, pitch);
-      this.rotBase(`lid${s}`, AX, THREE.MathUtils.clamp(d.lid, 0, 1) * 100 * D);
+      // upper and lower lids meet across the middle of the eye; happy shifts the closing to the lower lid
+      const lid = THREE.MathUtils.clamp(d.lid, 0, 1);
+      const hap = THREE.MathUtils.clamp(d.happyEyes, 0, 1);
+      this.rotBase(`lid${s}`, AX, lid * (LID_UP - 12 * hap) * D);
+      this.rotBase(`lidlo${s}`, AX, -lid * (LID_LO + 14 * hap) * D);
     }
     // tail: sweeps out to his left (+X, screen right) so it shows beside the hip like the old tail, then wags.
     // The seated tail stands straight up behind the back, so it is rolled about the forward axis; rolling the
@@ -520,7 +530,7 @@ export class IndyGlbModel {
     const reachMax = L1 + L2;
     // out of reach (the desk mouse): aim for the near edge of the target instead of its centre
     const gap = S.distanceTo(T) - 0.97 * reachMax;
-    if (gap > 0) T.lerp(S, Math.min(0.12, gap) / Math.max(1e-4, S.distanceTo(T)));
+    if (gap > 0) T.lerp(S, Math.min(0.05, gap) / Math.max(1e-4, S.distanceTo(T)));
     const maxY = S.y - 0.14 * reachMax;
     if (T.y > maxY) {
       const over = T.y - maxY;
@@ -601,7 +611,7 @@ export class IndyGlbModel {
     const delta = this.q3.copy(this.q2).multiply(this.q1.copy(this.headBaseQ).invert());
     this.model!.getWorldQuaternion(this.q1);
     const upW = this.v3.set(0, 1, 0).applyQuaternion(delta).applyQuaternion(this.q1);
-    outPos.addScaledVector(upW, -0.5 * width);
+    outPos.addScaledVector(upW, -0.78 * width);
     space.worldToLocal(outPos);
     // rotation: model delta expressed in `space`
     space.getWorldQuaternion(this.q2);
@@ -609,7 +619,7 @@ export class IndyGlbModel {
     space.getWorldScale(this.v4);
     // the props were sized for the old head (about 1.3 wide); the cups must clear the dog's ear flaps, which hang
     // out to ~2.9x the ear-root spacing
-    return ((width / this.v4.x) * 2.9) / 1.3;
+    return ((width / this.v4.x) * 2.7) / 1.3;
   }
 
   /**

@@ -884,6 +884,8 @@ export class KuroCatEngine3D {
   private glbTailWag = 0;
   private glbJaw = 0;
   private glbTongue = 0;
+  private glbHappy = 0;
+  private glbHappySm = 0;
   /** Follows the model's head; the gaming headset moves here while the model is active. */
   private readonly glbHeadAnchor = new THREE.Group();
   private readonly glbTmpPos = new THREE.Vector3();
@@ -907,6 +909,7 @@ export class KuroCatEngine3D {
     jaw: 0,
     tongue: 0,
     mouseReach: 0,
+    happyEyes: 0,
   };
   private readonly capGeoStart = createCapGeometry(0);
   private readonly capGeoEnd = createCapGeometry(1);
@@ -6662,6 +6665,8 @@ export class KuroCatEngine3D {
     const isBlinkClosed = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && !isPetSquint && blinkClose > 0.58;
     const showOpenEye = !isSleepOrPrivacy && !isHappyArc && !isPetSquint && !isBlinkClosed;
     // Model eyelids: one continuous amount for the same states the drawn eyes switch between
+    // a dog's squint while petted is contentment: it uses the same smiling eyes and soft open mouth
+    this.glbHappy = isHappyArc || isPetSquint ? 1 : 0;
     this.glbLid =
       isSleepOrPrivacy || isBlinkClosed
         ? 1
@@ -7301,7 +7306,8 @@ export class KuroCatEngine3D {
   /** Hand this frame's behaviour to the rigged Indy model. */
   private driveIndyGlb(): void {
     const d = this.glbDrive;
-    d.headPitch = this.headRot.pitch;
+    // the camera looks down on him: lift the resting head so he meets your eye; bow it when hiding (privacy)
+    d.headPitch = this.headRot.pitch - 0.2 + 0.45 * this.privacyClose;
     d.headYaw = this.headRot.yaw;
     d.headRoll = this.headRot.roll;
     d.leanX = Math.atan2(this.bend.z, HEAD_CY);
@@ -7318,8 +7324,11 @@ export class KuroCatEngine3D {
     d.tailLift = 0;
     d.paws[0] = d.paws[1] = null;
     for (const arm of this.arms) d.paws[arm.s > 0 ? 0 : 1] = arm.hand;
-    d.jaw = this.glbJaw;
-    d.tongue = this.glbTongue;
+    // happy (chin scratch, treat bliss): eyes curve shut and the mouth falls open in a soft smile
+    this.glbHappySm += (this.glbHappy - this.glbHappySm) * 0.18;
+    d.happyEyes = this.glbHappySm;
+    d.jaw = Math.max(this.glbJaw, this.glbHappySm * 0.26);
+    d.tongue = Math.max(this.glbTongue, this.glbHappySm * 0.4);
     d.mouseReach = this.mouseReachW;
     this.indyGlb.apply(d);
 
