@@ -16,6 +16,7 @@ import { CastHandover } from './siameseHandover';
 import { castContact, isCastSkin } from './handoverLite/cast';
 import siameseYowl from './handoverLite/yowl.json';
 import { HandoverStage, type HandoverStageHost } from './handoverStage';
+import { IndyGlbModel, type IndyDrive } from './indyGlb3d';
 import { TREAT_FLAVORS, type TreatFlavor, type TreatPhase, type TreatStatusSnapshot } from './treatTypes';
 import {
   FurShaderSystem,
@@ -873,6 +874,31 @@ export class KuroCatEngine3D {
 
   private readonly catRoot = new THREE.Group();
   private readonly homePos = new THREE.Vector3(0.02, 0, -0.02);
+  // Indy as a rigged 3D model (indyGlb3d.ts). The procedural body below keeps running as the "brain" and
+  // hit-test shape; when the model is active its meshes are hidden for the render only.
+  private readonly indyGlb: IndyGlbModel;
+  private useIndyGlb = false;
+  private glbLid = 0;
+  private glbGazeX = 0;
+  private glbGazeY = 0;
+  private glbTailWag = 0;
+  private readonly glbHideScratch: THREE.Object3D[] = [];
+  private readonly glbVisScratch: boolean[] = [];
+  private readonly glbDrive: IndyDrive = {
+    headPitch: 0,
+    headYaw: 0,
+    headRoll: 0,
+    leanX: 0,
+    leanZ: 0,
+    earLift: [0, 0],
+    earTip: [0, 0],
+    lid: 0,
+    gazeX: 0,
+    gazeY: 0,
+    tailWag: 0,
+    tailLift: 0,
+    paws: [null, null],
+  };
   private readonly capGeoStart = createCapGeometry(0);
   private readonly capGeoEnd = createCapGeometry(1);
   private bodyGeo: THREE.LatheGeometry;
@@ -1457,6 +1483,8 @@ export class KuroCatEngine3D {
     this.catRoot.position.copy(this.homePos);
     this.catRoot.scale.setScalar(0.90);
     this.scene.add(this.catRoot);
+    this.indyGlb = new IndyGlbModel(this.renderer);
+    this.catRoot.add(this.indyGlb.root);
 
     // Soft studio contact shadow underneath the plush sitting body
     this.catShadow = new THREE.Mesh(
@@ -3313,11 +3341,11 @@ export class KuroCatEngine3D {
       this.camera.updateProjectionMatrix();
     }
     this.lastCamKey = '';
-    if (g && !this.disposed) this.renderer.render(this.scene, this.camera);
+    if (g && !this.disposed) this.renderScene();
   }
 
   public renderSnapshot(): void {
-    if (!this.disposed && !this.isContextLost()) this.renderer.render(this.scene, this.camera);
+    if (!this.disposed && !this.isContextLost()) this.renderScene();
   }
 
   public onDesktopStageCancelled(id: number): void {
@@ -3438,7 +3466,7 @@ export class KuroCatEngine3D {
     const dt = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
     this.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    this.renderScene();
 
     if (this.rafId !== frameId) return;
 
@@ -3521,6 +3549,10 @@ export class KuroCatEngine3D {
   public setCatSkin(skin: CatSkinConfig): void {
     if (this.film) this.releaseCastHandover();
     this.currentSkin = skin;
+    this.useIndyGlb = skin.id === 'indie';
+    if (this.useIndyGlb && !this.indyGlb.ready && !this.indyGlb.failed) {
+      void this.indyGlb.load().then(() => this.wakeRendering());
+    }
     if (skin.id === 'dafeiyu') {
       if (this.treatActive) this.stopTreatMode();
       return;
@@ -6521,6 +6553,8 @@ export class KuroCatEngine3D {
 
     const gazeX = this.sGazeX.step(targetGazeX, dt);
     const gazeY = this.sGazeY.step(targetGazeY, dt);
+    this.glbGazeX = gazeX;
+    this.glbGazeY = gazeY;
 
     // 6) Compact ears: perk when curious, fold flat sideways into airplane ears when cross, press down when grooming!
     const earTarget =
@@ -6593,6 +6627,17 @@ export class KuroCatEngine3D {
     const isPetSquint = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && (this.squintAmt > 0.38 || groomClose > 0.48) && blinkClose < 0.3;
     const isBlinkClosed = !isSleepOrPrivacy && !forceOpenEye && !isHappyArc && !isPetSquint && blinkClose > 0.58;
     const showOpenEye = !isSleepOrPrivacy && !isHappyArc && !isPetSquint && !isBlinkClosed;
+    // Model eyelids: one continuous amount for the same states the drawn eyes switch between
+    this.glbLid =
+      isSleepOrPrivacy || isBlinkClosed
+        ? 1
+        : isHappyArc
+          ? 0.92
+          : isPetSquint
+            ? 0.62
+            : dizzy > 0.05
+              ? 0
+              : Math.max(blinkClose * 0.8, dozeClose * 0.86);
 
     const blushFloor = this.currentContour.blushAlways ? 0.38 : 0;
     const blushGoal = Math.max(
@@ -6735,6 +6780,7 @@ export class KuroCatEngine3D {
     const wagRate = this.isDog ? mix(7.5, 17.0, wagDrive) * (1 - 0.85 * this.sleepAmt) : 0;
     this.wagPhase = (this.wagPhase + dt * wagRate) % (Math.PI * 200);
     const wagAmp = this.isDog ? (0.035 + 0.095 * wagDrive) * (1 - 0.9 * this.sleepAmt) : 0;
+    this.glbTailWag = Math.sin(this.wagPhase) * wagAmp * 3.2;
     const tailSway =
       (1 - 0.7 * this.sleepAmt) * (1 + 0.42 * curious + (this.treatActive ? 0.55 : 0)) +
       (act && act.kind === 'tail' ? 1.35 * actEnv : 0);
@@ -7215,6 +7261,53 @@ export class KuroCatEngine3D {
 
     this.syncTreatPropTransform();
     this.updateScreenEffects(dt, t, cross, dizzy);
+    if (this.useIndyGlb && this.indyGlb.ready) this.driveIndyGlb();
+  }
+
+  /** Hand this frame's behaviour to the rigged Indy model. */
+  private driveIndyGlb(): void {
+    const d = this.glbDrive;
+    d.headPitch = this.headRot.pitch;
+    d.headYaw = this.headRot.yaw;
+    d.headRoll = this.headRot.roll;
+    d.leanX = Math.atan2(this.bend.z, HEAD_CY);
+    d.leanZ = -Math.atan2(this.bend.x, HEAD_CY);
+    for (const e of this.ears) {
+      const i = e.s > 0 ? 0 : 1;
+      d.earLift[i] = e.s * (e.group.rotation.z + e.s * e.tilt);
+      d.earTip[i] = e.group.rotation.x + 0.06;
+    }
+    d.lid = this.glbLid;
+    d.gazeX = this.glbGazeX;
+    d.gazeY = this.glbGazeY;
+    d.tailWag = this.glbTailWag;
+    d.tailLift = 0;
+    d.paws[0] = d.paws[1] = null;
+    for (const arm of this.arms) d.paws[arm.s > 0 ? 0 : 1] = arm.hand;
+    this.indyGlb.apply(d);
+  }
+
+  /** Render; with the Indy model active the procedural body is hidden for this draw only. */
+  private renderScene(): void {
+    const glb = this.useIndyGlb && this.indyGlb.ready;
+    this.indyGlb.setVisible(glb);
+    const hide = this.glbHideScratch;
+    const vis = this.glbVisScratch;
+    hide.length = 0;
+    vis.length = 0;
+    if (glb) {
+      hide.push(this.bodyMesh, this.headMount, this.collarGroup, this.ruffGroup, this.tailLimb.fill.mesh, ...this.tailLimb.caps);
+      for (const hp of this.hindPaws) hide.push(hp.mesh);
+      for (const arm of this.arms) hide.push(arm.limb.fill.mesh, ...arm.limb.caps, arm.paw);
+      if (this.tailLockMesh) hide.push(this.tailLockMesh);
+      for (const m of this.furLockMeshes) hide.push(m);
+      for (const o of hide) {
+        vis.push(o.visible);
+        o.visible = false;
+      }
+    }
+    this.renderer.render(this.scene, this.camera);
+    for (let i = 0; i < hide.length; i++) hide[i].visible = vis[i];
   }
 
   private updateScreenEffects(dt: number, t: number, cross: number, dizzy: number): void {

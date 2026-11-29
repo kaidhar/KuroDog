@@ -123,6 +123,13 @@ const api = {
       await sleep(stepMs);
     }
   },
+  /** Runs one of the 3D engine's built-in demos by name, e.g. demo('Sleep') calls triggerSleepDemo(). */
+  demo(name: string): boolean {
+    const fn = (engine3d as unknown as Record<string, unknown> | null)?.[`trigger${name}Demo`];
+    if (typeof fn !== 'function') return false;
+    (fn as () => void).call(engine3d);
+    return true;
+  },
   async privacyType(count = 8, gapMs = 90): Promise<void> {
     for (let i = 0; i < count; i++) {
       engine2d.onPrivacyTyping();
